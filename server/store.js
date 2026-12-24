@@ -1,5 +1,6 @@
 // Everything that must survive a restart. SQLite, built into Node.
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 
 export function openStore(file) {
   const db = new DatabaseSync(file);
@@ -11,20 +12,30 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS boards(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, name TEXT, fen TEXT);
   CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, opp TEXT, oppElo INTEGER, kind TEXT, result TEXT, delta INTEGER, at INTEGER);
   CREATE INDEX IF NOT EXISTS games_uid ON games(uid, id);
+  CREATE TABLE IF NOT EXISTS pics(id TEXT PRIMARY KEY, uid INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE, mime TEXT, data BLOB);
   CREATE TABLE IF NOT EXISTS learned(uid INTEGER REFERENCES users(id) ON DELETE CASCADE, lesson TEXT, PRIMARY KEY(uid, lesson));
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
+  // Columns added later; older files do not have them yet.
+  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name=?`).get(c.split(' ')[0])) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
+  }
   const cache = {};
   const q = s => cache[s] ||= db.prepare(s);
-  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces'];
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic'];
   return {
     user: id => q('SELECT * FROM users WHERE id=?').get(id),
     userByName: n => q('SELECT * FROM users WHERE name=?').get(n),
+    userByEmail: e => q('SELECT * FROM users WHERE email=?').get(e),
     addUser: (name, pass, owner = 0) => Number(q('INSERT INTO users(name,pass,owner,created) VALUES(?,?,?,?)').run(name, pass, owner, Date.now()).lastInsertRowid),
     setUser(id, o) { const k = Object.keys(o); if (!k.every(x => COLS.includes(x))) throw new Error('bad column'); q(`UPDATE users SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).run(...Object.values(o), id); },
     delUser: id => q('DELETE FROM users WHERE id=?').run(id),
     banned: () => q('SELECT id,name FROM users WHERE banned=1 ORDER BY name').all(),
-    top: () => q('SELECT name,elo,streak,cups FROM users WHERE banned=0 AND wins+losses+draws>0 ORDER BY elo DESC LIMIT 20').all(),
+    top: () => q('SELECT name,elo,streak,cups,pic FROM users WHERE banned=0 AND wins+losses+draws>0 ORDER BY elo DESC LIMIT 20').all(),
+    // One picture per player. The id is random and changes with every upload.
+    async setPic(uid, mime, data) { const id = crypto.randomBytes(12).toString('hex'); q('DELETE FROM pics WHERE uid=?').run(uid); q('INSERT INTO pics VALUES(?,?,?,?)').run(id, uid, mime, data); q('UPDATE users SET pic=? WHERE id=?').run(id, uid); },
+    async delPic(uid) { q('DELETE FROM pics WHERE uid=?').run(uid); q('UPDATE users SET pic=NULL WHERE id=?').run(uid); },
+    pic: async id => q('SELECT mime,data FROM pics WHERE id=?').get(id),
     addSession: (token, uid) => q('INSERT INTO sessions VALUES(?,?,?)').run(token, uid, Date.now()),
     session: t => q('SELECT uid FROM sessions WHERE token=? AND created>?').get(t, Date.now() - 90 * 864e5)?.uid,
     delSession: t => q('DELETE FROM sessions WHERE token=?').run(t),
@@ -40,10 +51,11 @@ export function openStore(file) {
     openTours: () => q('SELECT id FROM tours WHERE done=0').all().map(r => r.id),
     endTour: (id, winner) => q('UPDATE tours SET done=1,winner=? WHERE id=?').run(winner, id),
     lastTours: () => q('SELECT id,winner FROM tours WHERE done=1 ORDER BY id DESC LIMIT 6').all(),
-    joinTour: (tid, uid) => q('INSERT OR IGNORE INTO tour_players(tid,uid) VALUES(?,?)').run(tid, uid),
-    leaveTour: (tid, uid) => q('DELETE FROM tour_players WHERE tid=? AND uid=? AND games=0').run(tid, uid),
+    joinTour: (tid, uid) => q('INSERT INTO tour_players(tid,uid) VALUES(?,?) ON CONFLICT DO UPDATE SET out=0').run(tid, uid),
+    // Somebody who already played keeps their points but gets no new games.
+    leaveTour(tid, uid) { q('UPDATE tour_players SET out=1 WHERE tid=? AND uid=?').run(tid, uid); q('DELETE FROM tour_players WHERE tid=? AND uid=? AND games=0').run(tid, uid); },
     tourScore: (tid, uid, pts, win) => q('UPDATE tour_players SET score=score+?,wins=wins+?,games=games+1 WHERE tid=? AND uid=?').run(pts, win, tid, uid),
-    tourTable: tid => q('SELECT p.uid,p.score,p.wins,p.games,u.name,u.elo FROM tour_players p JOIN users u ON u.id=p.uid WHERE p.tid=? AND u.banned=0 ORDER BY p.score DESC,p.wins DESC,p.games ASC,u.elo ASC,p.uid').all(tid),
+    tourTable: tid => q('SELECT p.uid,p.score,p.wins,p.games,p.out,u.name,u.elo FROM tour_players p JOIN users u ON u.id=p.uid WHERE p.tid=? AND u.banned=0 ORDER BY p.score DESC,p.wins DESC,p.games ASC,u.elo ASC,p.uid').all(tid),
     close: () => db.close(),
   };
 }

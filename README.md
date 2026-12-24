@@ -20,6 +20,8 @@ Open http://localhost:3000. Phones on the same wifi can open `http://<your compu
 
 | Setting | What it does |
 | --- | --- |
+| `DRIFT_EMAIL` | Email of the Drift account. Only used when emails are confirmed (see below). |
+| `SITE_URL` | Address of the site on Netlify, for confirming emails. |
 | `DRIFT_PASSWORD` | Password of the Drift account. Change it here and restart; old logins stop working. |
 | `TOURNAMENT_HOURS`, `TOURNAMENT_TZ` | Start hours of the two daily tournaments, and the time zone. |
 | `CHEATS_IN_TOURNAMENTS` | `false` switches Drift's cheat menu off in tournament games. |
@@ -49,6 +51,10 @@ Any host that runs Docker or Node, keeps **one** server running and offers a **p
 - iPhone: open `ios/App/App.xcodeproj` in Xcode on a Mac. The App Store needs an Apple developer account.
 
 Empty `public/js/config.js` again before you deploy the website, or keep the full address there for both.
+
+## Confirmed emails
+
+On Netlify, players must confirm an email address before they can play. Netlify Identity sends the email. Switch it on once: Netlify dashboard > the project > Identity > Enable Identity, and leave "autoconfirm" off. The server notices this within a minute. While Identity is off, or on your own computer, no email is asked.
 
 ## Closing online play
 

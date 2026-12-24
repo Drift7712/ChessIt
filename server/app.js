@@ -6,6 +6,8 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { createCore } from './core.js';
+import { createMail } from './mail.js';
+import { checkPicture } from './picture.js';
 
 const scrypt = promisify(crypto.scrypt);
 const hash = async p => { const s = crypto.randomBytes(16); return s.toString('hex') + ':' + (await scrypt(p, s, 32)).toString('hex'); };
@@ -18,12 +20,34 @@ export async function createApp({ store, engines, env, root }) {
   const core = createCore({
     store, engines, hash, verify, token: () => crypto.randomBytes(32).toString('base64url'),
     tour: { tz: env.TOURNAMENT_TZ || 'Europe/Brussels', hours: (env.TOURNAMENT_HOURS || '14,19').split(',').map(Number) },
+    mail: createMail(env.SITE_URL),
     cheatsInTours: env.CHEATS_IN_TOURNAMENTS !== 'false',
   });
-  if (!await core.seedOwner(env.DRIFT_PASSWORD)) console.warn('DRIFT_PASSWORD is not set, so there is no Drift account yet.');
+  if (!await core.seedOwner(env.DRIFT_PASSWORD, env.DRIFT_EMAIL)) console.warn('DRIFT_PASSWORD is not set, so there is no Drift account yet.');
 
   const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+  const APPS = ['capacitor://localhost', 'https://localhost']; // our own iPhone and Android app
+  async function upload(req, res) {
+    const say = (code, o) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
+    if (limited('pic' + addr(req), 10, 60e3)) return say(429, { err: 'Too many tries. Wait a minute.' });
+    const parts = []; let n = 0;
+    for await (const p of req) { n += p.length; if (n > 2.2e6) { say(413, { err: 'That file is too big. The limit is 2 MB.' }); req.destroy(); return; } parts.push(p); }
+    const data = Buffer.concat(parts); let mime; try { mime = checkPicture(data); } catch (e) { return say(400, { err: e.message }); }
+    return await core.setPic((req.headers.authorization || '').replace(/^Bearer /, ''), mime, data) ? say(200, { ok: {} }) : say(401, { err: 'Please log in again.' });
+  }
+  async function picture(id, res) {
+    const p = /^[0-9a-f]{24}$/.test(id) && await store.pic(id);
+    if (!p) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': p.mime, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'cross-origin' }).end(Buffer.from(p.data));
+  }
   const server = http.createServer((req, res) => {
+    const oops = e => { console.error(e); if (!res.headersSent) res.writeHead(500); res.end(); };
+    if (req.url === '/pic') {
+      if (APPS.includes(req.headers.origin)) { res.setHeader('access-control-allow-origin', req.headers.origin); res.setHeader('access-control-allow-headers', 'authorization, content-type'); }
+      if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+      if (req.method === 'POST') { upload(req, res).catch(oops); return; }
+    }
+    if (req.method === 'GET' && req.url.startsWith('/pic/')) { picture(req.url.slice(5), res).catch(oops); return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     if (p === '/health') { res.end('ok'); return; }
@@ -40,14 +64,14 @@ export async function createApp({ store, engines, env, root }) {
   });
 
   // Slow down password guessing and message floods, per address.
+  function addr(req) { const f = env.TRUST_PROXY === 'true' && req.headers['x-forwarded-for']; return f ? f.split(',').pop().trim() : req.socket.remoteAddress; }
   const hits = new Map();
   const limited = (key, max, ms) => { const t = Date.now(), h = hits.get(key); if (!h || h.until < t) { hits.set(key, { n: 1, until: t + ms }); return false; } return ++h.n > max; };
   setInterval(() => { const t = Date.now(); for (const [k, h] of hits) if (h.until < t) hits.delete(k); }, 60e3).unref();
 
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
   wss.on('connection', (ws, req) => {
-    const fwd = env.TRUST_PROXY === 'true' && req.headers['x-forwarded-for'];
-    const ip = fwd ? fwd.split(',').pop().trim() : req.socket.remoteAddress;
+    const ip = addr(req);
     const c = { send: o => ws.readyState === 1 && ws.send(JSON.stringify(o)) };
     let n = 0, win = Date.now(); ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
@@ -57,7 +81,7 @@ export async function createApp({ store, engines, env, root }) {
       if (++n > 80) return ws.close(1008, 'slow down');
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
-      if ((m.t === 'login' || m.t === 'register') && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
+      if (['login', 'register', 'setEmail', 'confirmEmail'].includes(m.t) && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
       if (m.t === 'join' && limited('join' + ip, 30, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
       core.handle(c, m);
     });

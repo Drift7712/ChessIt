@@ -5,6 +5,7 @@ import { openStore } from '../server/store.js';
 import { openPgStore } from '../server/pgstore.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain } from '../public/js/explain.js';
+import { checkPicture } from '../server/picture.js';
 import { CHEATS } from '../server/cheats.js';
 import { analyse, botMove } from '../public/js/engine.js';
 import { Position, START, uci } from '../public/js/chess.js';
@@ -14,11 +15,11 @@ let MEM = null;
 if (process.env.TEST_STORE === 'pg') { const pool = { query: async () => ({ rows: [] }) }, made = []; for (let i = 0; i < 60; i++) made.push(await openPgStore(pool, { delay: 5 })); MEM = () => made.pop(); }
 
 const flush = () => new Promise(r => setTimeout(r, 5));
-function setup(t0 = Date.UTC(2026, 5, 10, 6)) {
+function setup(t0 = Date.UTC(2026, 5, 10, 6), mail = null) {
   const w = { t: t0 }; let k = 0;
   w.store = MEM ? MEM() : openStore(':memory:');
   w.core = createCore({
-    store: w.store, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
+    store: w.store, mail, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
     hash: async p => 'h' + p, verify: async (p, h) => h === 'h' + p, token: () => 'tok' + ++k,
     engines: { bot: async (f, e, a) => botMove(f, e, a), analyse: async (f, o) => analyse(f, { ...o, ms: 20 }) },
   });
@@ -146,6 +147,47 @@ test('coach game: comments, hint, take back, no ELO', async () => {
   await a.call('takeback', { game: a.g().id }); assert.equal(a.g().fen, START);
   await a.call('resign', { game: a.g().id }); assert.equal(a.me().elo, 500); assert.equal(a.me().losses, 0);
   await a.call('bot', { id: 35, color: 'w' }); assert.equal(a.g().players.b.elo, 3500); await assert.rejects(a.call('takeback', { game: a.g().id }), /Only a coach/);
+});
+
+test('email must be confirmed before you can play', async () => {
+  const mail = { async on() { return true; }, async check(j) { return j.startsWith('ok:') ? j.slice(3) : null; } }, w = setup(undefined, mail), a = w.conn(), d = { name: 'Ann', pass: 'password1' };
+  await assert.rejects(a.call('register', d), /email/); await assert.rejects(a.call('register', { ...d, email: 'x@y' }), /email/);
+  const r = await a.call('register', { ...d, email: 'Ann@Example.com' });
+  assert.equal(r.me, undefined); assert.equal(r.verify.email, 'ann@example.com');
+  await assert.rejects(a.call('bot', { id: 1 }), /log in/);
+  assert.ok((await w.conn().call('login', d)).verify); assert.ok((await w.conn().call('resume', { token: r.token })).verify);
+  const b = w.conn(); await assert.rejects(b.call('confirmEmail', { jwt: 'fake' }), /does not work/); await assert.rejects(b.call('confirmEmail', { jwt: 'ok:other@example.com' }), /No ChessIt account/);
+  await a.call('login', d); await b.call('confirmEmail', { jwt: 'ok:ann@example.com' }); assert.ok(a.got.some(m => m.t === 'verified'));
+  assert.equal((await a.call('login', d)).me.name, 'Ann'); assert.equal((await a.call('login', { ...d, name: 'ann@example.com' })).me.name, 'Ann');
+  await assert.rejects(w.conn().call('register', { ...d, name: 'Eve', email: 'ann@example.com' }), /already belongs/);
+  // a wrong address can be changed; Drift confirms too
+  const c = w.conn(); await c.call('register', { ...d, name: 'Bob', email: 'typo@example.com' }); assert.equal((await c.call('setEmail', { email: 'bob@example.com' })).verify.email, 'bob@example.com');
+  await w.core.seedOwner('test-owner-pw', 'boss@example.com'); const o = { name: 'Drift', pass: 'test-owner-pw' };
+  assert.ok((await c.call('login', o)).verify); await assert.rejects(c.call('setEmail', { email: 'evil@example.com' }), /set by the server/);
+  await c.call('confirmEmail', { jwt: 'ok:boss@example.com' }); assert.equal((await c.call('login', o)).me.owner, true);
+  await w.core.seedOwner('test-owner-pw', 'boss@example.com'); assert.equal((await c.call('login', o)).me.owner, true);
+});
+
+test('leaving a tournament while it runs', async () => {
+  const w = setup(), a = await w.user('Ann'), b = await w.user('Bob'), id = (await a.call('tours')).tours[0].id;
+  await a.call('joinTour', { id }); await b.call('joinTour', { id }); w.t = (await a.call('tours')).tours[0].start + 1000; w.core.tick();
+  assert.equal(a.g().tid, id); await a.call('leaveTour', { id });
+  assert.equal(b.g().over.result, 'win'); assert.equal(a.g().over.tour, false); assert.equal(b.g().over.tour, true);
+  w.t += 10000; w.core.tick(); assert.ok(a.g().over); // no new game
+  let t = (await a.call('tours')).tours[0]; assert.equal(t.joined, false); assert.equal(t.left, true); assert.equal(t.table.length, 2);
+  await a.call('joinTour', { id }); w.t += 3000; w.core.tick(); assert.ok(!a.g().over);
+});
+
+test('profile pictures', async () => {
+  const gif = Buffer.concat([Buffer.from('GIF89a'), Buffer.from([10, 0, 10, 0, 0, 0, 0, 0])]);
+  assert.equal(checkPicture(gif), 'image/gif'); assert.throws(() => checkPicture(Buffer.from('<svg onload=alert(1)>'.padEnd(50))), /photo or a GIF/);
+  assert.throws(() => checkPicture(Buffer.concat([gif, Buffer.alloc(2.1e6)])), /2 MB/); const big = Buffer.from(gif); big.writeUInt16LE(9000, 6); assert.throws(() => checkPicture(big), /too wide/);
+  const w = setup(), d = await w.user('Drift'), b = w.conn(), r = await b.call('register', { name: 'Bob', pass: 'password1' });
+  assert.equal(await w.core.setPic('nope', 'image/gif', gif), false); await w.match(d, b);
+  if (process.env.TEST_STORE !== 'pg') {
+    assert.equal(await w.core.setPic(r.token, 'image/gif', gif), true); const id = b.me().pic; assert.ok(id); assert.equal(d.g().players.b.pic, id); assert.equal((await w.store.pic(id)).mime, 'image/gif');
+    await d.cheat('nopic'); assert.equal(b.me().pic, null); assert.equal(d.g().players.b.pic, null); assert.equal(await w.store.pic(id), undefined);
+  }
 });
 
 test('Drift: kick and ban', async () => {

@@ -16,7 +16,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ONLINE = window.CHESSIT_ONLINE === true;
 const soon = text => `<section class="panel soon"><h2>Coming soon…</h2><p class="dim">${text}</p></section>`;
-const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: ONLINE ? mem.get('how', 'online') : 'bots', bot: null, draft: mem.get('draft', START) };
+const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), pics: mem.get('pics', true), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: ONLINE ? mem.get('how', 'online') : 'bots', bot: null, draft: mem.get('draft', START) };
+let emails = false; // does the server ask for a confirmed email?
 let live = [], timer = 0, seq = 0; // boards on screen, and the current screen's interval
 const server = window.CHESSIT_SERVER || location.origin;
 const net = window.CHESSIT_NET || new Net(server.replace(/^http/, 'ws') + '/ws');
@@ -46,6 +47,24 @@ const ICON = {
   editor: '<path d="M2 2h9v9H2zm11 11h9v9h-9zM20 2l2 2-7 7h-2V9zM2 13h9v9H2zm2 2v5h5v-5z"/>', styles: '<path d="M12 2a10 10 0 1 0 0 20c2 0 2-2 1-3s0-3 2-3h3c2 0 4-2 4-5 0-5-4-9-10-9zM6 13a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3-5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
   profile: '<path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-9 10c0-5 4-8 9-8s9 3 9 8z"/>',
 };
+// A player's picture, or their first letter.
+const picUrl = id => `${window.CHESSIT_SERVER || ''}/pic/${encodeURIComponent(id)}`;
+const face = p => (p.pic && S.pics ? `<img class="face" alt="" src="${picUrl(p.pic)}">` : `<i class="face">${esc(p.name[0].toUpperCase())}</i>`);
+// Photos are cut to a small square here, which also removes hidden data such as
+// the place where the photo was taken. GIFs stay as they are.
+async function readPicture(file) {
+  if (file.type === 'image/gif') { if (file.size > 2 * 1024 * 1024) throw new Error('That GIF is bigger than 2 MB. Pick a smaller one.'); return file; }
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); } catch { throw new Error('This file is not a picture we can read. Use a photo or a GIF.'); } finally { URL.revokeObjectURL(url); }
+  const c = document.createElement('canvas'), k = Math.min(img.naturalWidth, img.naturalHeight); c.width = c.height = 256;
+  c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, 256, 256);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function sendPicture(file) {
+  const body = await readPicture(file);
+  const r = await fetch(`${window.CHESSIT_SERVER || ''}/pic`, { method: 'POST', headers: { authorization: 'Bearer ' + mem.get('token') }, body }).catch(() => { throw new Error('No connection. Try again.'); });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.err || 'The picture could not be saved. Try again.');
+}
 const botBy = id => coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
@@ -68,23 +87,58 @@ function ask(html, wire) { dlg.innerHTML = html; dlg.showModal(); wire?.(dlg); }
 dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x]')) dlg.close(); });
 
 // ---------- start screen ----------
-function auth(mode = mem.get('known', false) ? 'login' : 'register') {
+function auth(mode) {
+  if (S.wait) { verifyScreen(); return; }
+  const id = seq; call('hello').then(r => { emails = r.emails; if (id === seq) authForm(mode); }, () => { if (id === seq) authForm(mode); });
+}
+function authForm(mode = mem.get('known', false) ? 'login' : 'register') {
   view.innerHTML = `<div class="auth"><div class="mid"><div id="demo"></div></div>
   <div class="stack"><div class="hello"><img src="${window.CHESSIT_ICON || 'icons/icon-512.png'}" alt="" width="92" height="92"><h1>${LOGO}</h1></div>
   <form class="panel" id="f">${seg('mode', { register: 'Sign up', login: 'Log in' }, mode)}
   <label>Username<input name="name" id="a-name" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" required></label>
+  <label id="a-ml">Email<input name="email" id="a-email" type="email" autocomplete="email" maxlength="100"></label>
   <label>Password<input name="pass" id="a-pass" type="password" maxlength="100" required></label>
   <p class="dim" id="a-tip"></p><p class="err" role="alert"></p><button class="btn go full"></button></form></div></div>`;
   const f = $('#f'), b = mkBoard($('#demo')); b.el.tabIndex = -1; b.el.style.touchAction = 'auto'; b.set({ fen: START });
-  const lab = () => { const l = mode === 'login'; $('#a-tip').textContent = l ? 'Welcome back.' : 'Other players see your username, so do not use your real name. The password needs at least 8 characters.'; $('.go', f).textContent = l ? 'Log in' : 'Create account'; f.pass.autocomplete = l ? 'current-password' : 'new-password'; $('.err', f).textContent = ''; };
+  const lab = () => { const l = mode === 'login'; $('#a-tip').textContent = l ? 'Welcome back.' : 'Other players see your username, so do not use your real name. The password needs at least 8 characters.' + (emails ? ' We send a link to your email. Younger than 13? Ask a parent and use their email.' : ''); $('#a-ml').hidden = l || !emails; f.email.required = !l && emails; $('.go', f).textContent = l ? 'Log in' : 'Create account'; f.pass.autocomplete = l ? 'current-password' : 'new-password'; $('.err', f).textContent = ''; };
   lab(); onSeg(f, 'mode', v => { mode = v; lab(); });
   f.addEventListener('submit', async e => {
     e.preventDefault(); const btn = $('.go', f); btn.disabled = true; $('.err', f).textContent = '';
-    try { signedIn(await call(mode, { name: f.name.value.trim(), pass: f.pass.value })); } catch (x) { $('.err', f).textContent = x.message; } btn.disabled = false;
+    try { signedIn(await call(mode, { name: f.name.value.trim(), pass: f.pass.value, email: f.email.value.trim() }), mode === 'register'); } catch (x) { $('.err', f).textContent = x.message; } btn.disabled = false;
   });
 }
-function signedIn(r) { S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); }
-function signOut(msg) { mem.set('token', null); Object.assign(S, { me: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
+// Asks Netlify Identity to send the link. Its own password is random and thrown away.
+async function sendLink(email) {
+  const id = await import('./identity.js');
+  try { await id.signup(email, [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16)).join('')); } catch (e) {
+    if (e.status === 429 || /rate|limit|second|minute/i.test(e.message)) throw new Error('An email was just sent. Look in your inbox and spam, or try again in 15 minutes.');
+    if (!/already|exist|registered/i.test(e.message)) throw new Error('The email could not be sent. Check the address and try again.');
+    await id.requestPasswordRecovery(email).catch(x => { throw new Error(x.status === 429 ? 'An email was just sent. Look in your inbox and spam, or try again in 15 minutes.' : 'The email could not be sent. Try again later.'); }); // known address: another kind of link, same proof
+  }
+}
+function verifyScreen(auto) {
+  const w = S.wait; nav.hidden = true;
+  view.innerHTML = `<div class="stack" style="max-width:440px;margin:4vh auto"><div class="hello"><img src="${window.CHESSIT_ICON || 'icons/icon-512.png'}" alt="" width="92" height="92"><h1>${LOGO}</h1></div><section class="panel">${w.email && !w.edit ? `<h2>Check your email</h2><p>Hi ${esc(w.name)}! Open the link we send to <b>${esc(w.email)}</b> and this page opens by itself.</p><p class="dim">The email comes from Netlify. No email? Look in your spam folder.</p><p class="err" role="alert"></p><button class="btn go full" id="v-s">Send the email</button><button class="btn full" id="v-e">Use another email</button>` : `<h2>Add your email</h2><p>Hi ${esc(w.name)}! You need a confirmed email to play. Other players never see it.</p><form class="stack" id="v-f"><label>Email<input id="v-m" type="email" autocomplete="email" maxlength="100" required></label><p class="dim">Younger than 13? Ask a parent and use their email.</p><p class="err" role="alert"></p><button class="btn go full">Send me the link</button></form>`}<button class="btn full" id="v-o">Log out</button></section></div>`;
+  const send = async () => { const b = $('#v-s'); b.disabled = true; $('.err').textContent = ''; try { await sendLink(w.email); if (b.isConnected) b.textContent = 'Email sent'; } catch (e) { if (b.isConnected) { b.disabled = false; $('.err').textContent = e.message; } } };
+  $('#v-o').onclick = () => signOut();
+  if ($('#v-s')) { $('#v-s').onclick = send; $('#v-e').onclick = () => { w.edit = true; verifyScreen(); }; if (auto) send(); }
+  if ($('#v-f')) $('#v-f').onsubmit = async e => { e.preventDefault(); try { S.wait = (await call('setEmail', { email: $('#v-m').value })).verify; verifyScreen(true); } catch (x) { $('.err').textContent = x.message; } };
+}
+// The player came back through the link in the email.
+let link = /[#&](confirmation|recovery)_token=/.test(location.hash) && !window.CHESSIT_NET;
+async function openLink() {
+  link = false;
+  try {
+    const id = await import('./identity.js'); await id.handleAuthCallback();
+    const jwt = decodeURIComponent(document.cookie.match(/(?:^|; )nf_jwt=([^;]*)/)?.[1] || '');
+    const r = await call('confirmEmail', { jwt }); quiet(id.logout()); mem.set('known', true);
+    toast(`Email confirmed, ${r.name}!`);
+  } catch (e) { history.replaceState(null, '', location.pathname); toast(/ChessIt|link/.test(e.message) ? e.message : 'This link does not work any more. Ask for a new email.'); }
+}
+function signedIn(r, fresh) {
+  if (r.verify) { S.me = null; S.wait = r.verify; mem.set('token', r.token); mem.set('known', true); clear(); S.tab = 'auth'; verifyScreen(fresh); return; }
+  S.wait = null; S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); }
+function signOut(msg) { mem.set('token', null); Object.assign(S, { me: null, wait: null, pre: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
 
 const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b class="num">${S.me.elo}</b><span>ELO</span></div><div class="stat"><b class="num">${S.me.streak}</b><span>win streak</span></div><div class="stat"><b class="num">${S.me.cups}</b><span>${S.me.cups === 1 ? 'cup' : 'cups'}</span></div></div>`;
 
@@ -161,20 +215,25 @@ function gameScreen() {
   if (!S.game) { go('play'); return; }
   view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><div id="res"></div><div id="cs"></div><div id="tip"></div><div class="mv" id="mv"></div><div class="row" id="ac"></div><div id="ct"></div></div></div>';
   G = { arrows: null, marks: null, pick: null, open: mem.get('menu', true) };
-  G.board = mkBoard($('#bd'), { move: (a, b, p) => { G.arrows = G.marks = null; act('move', { game: S.game.id, m: a + b + p }).catch(() => G?.board.reset()); }, pick: pickSquare });
+  G.board = mkBoard($('#bd'), { penDone: () => drawGame(), pre: (a, b, p) => { S.pre = a ? { id: S.game.id, sq: [a, b], m: a + b + p } : null; drawGame(); }, move: (a, b, p) => { G.arrows = G.marks = null; act('move', { game: S.game.id, m: a + b + p }).catch(() => G?.board.reset()); }, pick: pickSquare });
   const id = seq; timer = setInterval(clocks, 100);
   drawGame(); if (id === seq) drawCheats();
 }
 function drawGame() {
   const g = S.game, o = other(g.you), mine = g.turn === g.you && !g.over;
-  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : `<i>${esc(p.name[0].toUpperCase())}</i>`}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : g.over ? '' : `<span class="dim">${g.turn === c ? (c === g.you ? 'Your move' : p.bot ? 'Thinking…' : 'Their move') : ''}</span>`}`; };
+  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : g.over ? '' : `<span class="dim">${g.turn === c ? (c === g.you ? 'Your move' : p.bot ? 'Thinking…' : 'Their move') : ''}</span>`}`; };
   who('#op', o); who('#my', g.you);
   const x = g.x || {};
-  G.board.set({ fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows, marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
-  $('#mv').innerHTML = g.moves.length ? g.moves.map((m, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === g.moves.length - 1 ? 'now' : ''}">${esc(m)}</span>`).join('') : `<p class="dim">${g.custom ? 'Custom board. This game does not change ELO.' : g.casual ? 'Practice game. It does not change ELO.' : 'White moves first.'}</p>`;
+  G.board.set({ fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, pre: !mine && !g.over && !G.pick, premove: S.pre?.sq, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows, marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
+  $('#mv').innerHTML = g.moves.length ? g.moves.map((m, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === g.moves.length - 1 ? 'now' : ''}">${esc(m)}</span>`).join('') : `<p class="dim">${g.custom ? 'Custom board. This game does not change ELO.' : g.casual ? 'Practice game. It does not change ELO.' : 'White moves first.'}${matchMedia('(pointer: coarse)').matches ? '' : ' Hold the right mouse button and drag to draw an arrow.'}</p>`;
   $('#mv').scrollTop = 1e6; $('#mv').scrollLeft = 1e6;
   drawEnd(); drawCoach(); clocks();
-  $('#ac').innerHTML = g.over ? '' : `<button class="btn sm grow" id="rs">Resign</button>${g.players[o].bot ? '' : `<button class="btn sm grow ${g.offer === o ? 'sky' : ''}" id="dw" ${g.offer === g.you ? 'disabled' : ''}>${g.offer === o ? 'Accept draw' : g.offer ? 'Draw offered' : 'Offer draw'}</button>`}`;
+  $('#ac').innerHTML = g.over ? '' : `<button class="btn sm grow" id="rs">Resign</button>${g.players[o].bot ? '' : `<button class="btn sm grow ${g.offer === o ? 'sky' : ''}" id="dw" ${g.offer === g.you ? 'disabled' : ''}>${g.offer === o ? 'Accept draw' : g.offer ? 'Draw offered' : 'Offer draw'}</button>`}${g.tid ? '<button class="btn sm grow" id="lt2">Leave tournament</button>' : ''}`;
+  if (!g.over && matchMedia('(pointer: coarse)').matches) { // phones have no right mouse button
+    $('#ac').insertAdjacentHTML('beforeend', `<button class="btn sm grow" id="pen" aria-pressed="${!!G.board.pen}">${G.board.pen ? 'Now drag over the board' : 'Draw an arrow'}</button>`);
+    $('#pen').onclick = () => { G.board.pen = !G.board.pen; drawGame(); };
+  }
+  if ($('#lt2')) $('#lt2').onclick = () => leaveTour(g.tid);
   if (!g.over) { $('#rs').onclick = () => ask('<div class="stack"><h2>Give up this game?</h2><p>It counts as a loss.</p><div class="row"><button class="btn go grow" id="y">Resign</button><button class="btn grow" data-x>Keep playing</button></div></div>', () => { $('#y').onclick = () => { dlg.close(); quiet(act('resign', { game: g.id })); }; }); if ($('#dw')) $('#dw').onclick = () => quiet(act('draw', { game: g.id })); }
 }
 function drawCoach() {
@@ -184,11 +243,16 @@ function drawCoach() {
   el.innerHTML = `<section class="panel"><div class="says">${portrait(c)}<p role="status">${esc(S.say || c.say)}</p></div>${g.over ? '' : `<div class="row"><button class="btn sm grow" id="hn" ${mine ? '' : 'disabled'}>Give me a hint</button><button class="btn sm grow" id="tk" ${g.moves.length > (g.you === 'w' ? 0 : 1) ? '' : 'disabled'}>Take move back</button></div>`}</section>`;
   if (!g.over) { $('#hn').onclick = () => { $('#hn').disabled = true; quiet(act('hint', { game: g.id })); }; $('#tk').onclick = () => quiet(act('takeback', { game: g.id })); }
 }
+function leaveTour(id) {
+  const playing = S.game?.tid === id && !S.game.over;
+  ask(`<div class="stack"><h2>Leave the tournament?</h2><p>${playing ? 'The game you are playing now counts as a loss. ' : ''}You keep your points, but you get no new games. You can join again while the tournament runs.</p><div class="row"><button class="btn go grow" id="y">Leave</button><button class="btn grow" data-x>Stay</button></div></div>`, () => { $('#y').onclick = () => { dlg.close(); quiet(act('leaveTour', { id }).then(() => { toast('You left the tournament'); if (S.game?.over) S.game = null; go('cups'); })); }; });
+}
 function drawEnd() {
   const g = S.game, r = g.over, el = $('#res'); if (!r) { el.innerHTML = ''; return; }
   const t = { win: 'You won!', loss: 'You lost', draw: 'Draw', none: 'Game called off' }[r.result];
-  el.innerHTML = `<div class="res" role="status"><h2>${t}</h2><p>${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</p>${r.counted ? `<p class="num"><b>${r.elo} ELO</b> <b class="${r.delta < 0 ? 'dn' : 'up'}">${r.delta < 0 ? '−' : '+'}${Math.abs(r.delta)}</b> · win streak ${r.streak}</p>` : '<p>Your ELO and streak did not change.</p>'}${r.tour ? '<p>Your next tournament game starts by itself.</p>' : ''}<div class="row">${S.last ? '<button class="btn go grow" id="ag">Play again</button>' : ''}<button class="btn grow" id="hm">${r.tour ? 'See the ranking' : g.kind === 'coach' ? 'Back to Learn' : 'Back to Play'}</button></div></div>`;
+  el.innerHTML = `<div class="res" role="status"><h2>${t}</h2><p>${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</p>${r.counted ? `<p class="num"><b>${r.elo} ELO</b> <b class="${r.delta < 0 ? 'dn' : 'up'}">${r.delta < 0 ? '−' : '+'}${Math.abs(r.delta)}</b> · win streak ${r.streak}</p>` : '<p>Your ELO and streak did not change.</p>'}${r.tour ? '<p>Your next tournament game starts by itself.</p>' : ''}<div class="row">${S.last ? '<button class="btn go grow" id="ag">Play again</button>' : ''}${r.tour ? '<button class="btn grow" id="lt">Leave tournament</button>' : ''}<button class="btn grow" id="hm">${r.tour ? 'See the ranking' : g.kind === 'coach' ? 'Back to Learn' : 'Back to Play'}</button></div></div>`;
   $('#hm').onclick = () => { S.game = null; go(r.tour ? 'cups' : g.kind === 'coach' ? 'learn' : 'play'); };
+  if ($('#lt')) $('#lt').onclick = () => leaveTour(g.tid);
   if ($('#ag')) $('#ag').onclick = () => quiet(act(S.last.coach ? 'coach' : 'bot', S.last));
 }
 function clocks() {
@@ -319,14 +383,14 @@ async function cups() {
     $('#tb').innerHTML = `<p class="dim" style="margin-bottom:14px">Two online tournaments every day, 45 minutes each. A win is 2 points, a draw is 1. Most points takes the cup.</p><div class="two">${data.tours.map(t => {
       const d = new Date(t.start), day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString('en', { weekday: 'long' });
       return `<section class="panel ${t.live ? 'hot' : ''}"><div class="row" style="flex-wrap:nowrap">${CUP}<div><h2>${t.live ? 'Live now' : `${day} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}</h2><p class="${t.live ? '' : 'dim'} num" data-at="${t.live ? t.end : t.start}" data-w="${t.live ? 'Ends' : 'Starts'}"></p></div></div>
-      <button class="btn full ${t.joined || t.live ? '' : 'go'}" data-j="${t.id}" data-in="${t.joined ? 1 : ''}" ${t.joined && t.live ? 'disabled' : ''}>${t.joined ? (t.live ? 'You are in. Waiting for a pairing…' : 'Leave tournament') : 'Join tournament'}</button>
+      ${t.joined && t.live ? '<p><b>You are in.</b> Your next game starts by itself.</p>' : t.left && t.live ? '<p>You left this tournament. Your points still count.</p>' : ''}<button class="btn full ${t.joined ? '' : 'go'}" data-j="${t.id}" data-in="${t.joined ? 1 : ''}" data-live="${t.live ? 1 : ''}">${t.joined ? 'Leave tournament' : t.left ? 'Join again' : 'Join tournament'}</button>
       <p class="${t.live ? '' : 'dim'}">${t.count} ${t.count === 1 ? 'player' : 'players'} in. Games are 3 min + 2 s.</p>${t.live && t.count ? `<div class="tbl" style="color:var(--ink)">${t.table.map((r, i) => `<div class="${r.name === S.me.name ? 'you' : ''}"><span class="num">${i + 1}</span><b>${esc(r.name)}</b><span class="dim num" style="color:var(--dim)">${r.elo}</span><b class="num">${r.score}</b></div>`).join('')}</div>` : ''}</section>`;
     }).join('')}</div>${data.past.length ? `<h2 style="margin:24px 0 10px">Last winners</h2><div class="tbl">${data.past.map(p => `<div><span>${p.winner ? '1' : '–'}</span><b>${p.winner ? esc(p.winner) : 'No winner'}</b><span class="dim">${p.id.slice(0, 10)}</span><span class="dim">${p.id.endsWith('1') ? 'first' : 'second'}</span></div>`).join('')}</div>` : ''}`;
     count();
   };
   const count = () => { for (const e of view.querySelectorAll('[data-at]')) e.textContent = `${e.dataset.w} in ${left(e.dataset.at - Date.now() - skew)}`; };
   const load = () => call('tours').then(d => { data = d; skew = d.now - Date.now(); draw(); }, () => {});
-  $('#tb').addEventListener('click', e => { const b = e.target.closest('[data-j]'); if (b) quiet(act(b.dataset.in ? 'leaveTour' : 'joinTour', { id: b.dataset.j }).then(load)); });
+  $('#tb').addEventListener('click', e => { const b = e.target.closest('[data-j]'); if (b?.dataset.in && b.dataset.live) leaveTour(b.dataset.j); else if (b) quiet(act(b.dataset.in ? 'leaveTour' : 'joinTour', { id: b.dataset.j }).then(load)); });
   let n = 0; await load(); if (id === seq) timer = setInterval(() => { count(); if (++n % 4 === 0) load(); }, 1000);
 }
 
@@ -377,35 +441,49 @@ function styles(tab = 'board') {
 // ---------- profile ----------
 async function profile() {
   const id = seq, m = S.me;
-  view.innerHTML = `<h1 style="margin-bottom:18px">${esc(m.name)}</h1><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
+  view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a picture or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
+  if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
+  if ($('#pf-f')) $('#pf-f').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.disabled = true; toast('Saving your picture…');
+    try { await sendPicture(f); toast('Everybody you play can see it now'); } catch (x) { toast(x.message); if ($('#pf-f')) { $('#pf-f').disabled = false; $('#pf-f').value = ''; } }
+  };
+  if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
+  onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
   $('#lo').onclick = () => { quiet(call('logout')); signOut(); };
   if ($('#da')) $('#da').onclick = () => ask('<form class="stack" id="df"><h2>Delete your account?</h2><p>Your ELO, streak, cups and boards are gone for good.</p><label>Your password<input id="d-pass" type="password" autocomplete="current-password" required></label><div class="row"><button class="btn go grow">Delete account</button><button type="button" class="btn grow" data-x>Keep it</button></div></form>', () => { $('#df').onsubmit = e => { e.preventDefault(); quiet(act('deleteAccount', { pass: $('#d-pass').value })); }; });
   let r; try { r = await call('profile'); } catch { return; } if (id !== seq) return;
   $('#p-l').textContent = r.learned;
   const row = g => `<div style="grid-template-columns:52px minmax(0,1fr) auto auto"><span style="color:${{ win: 'var(--ok)', loss: '#f0907f', draw: 'var(--dim)' }[g.result]}">${{ win: 'Win', loss: 'Loss', draw: 'Draw' }[g.result]}</span><b>${esc(g.opp)}</b><span class="dim num">${g.oppElo}</span><span class="num">${g.delta > 0 ? '+' : ''}${g.delta || '0'}</span></div>`;
-  $('#p1').innerHTML = `<h2>Last games</h2>${r.games.length ? `<div class="tbl">${r.games.map(row).join('')}</div>` : '<p class="dim">Your games show up here after you finish one.</p>'}${r.top.length ? `<h2>Top players</h2><div class="tbl">${r.top.map((u, i) => `<div class="${u.name === m.name ? 'you' : ''}"><span class="num">${i + 1}</span><b>${esc(u.name)}</b><span class="dim">streak ${u.streak}</span><b class="num">${u.elo}</b></div>`).join('')}</div>` : ''}`;
+  $('#p1').innerHTML = `<h2>Last games</h2>${r.games.length ? `<div class="tbl">${r.games.map(row).join('')}</div>` : '<p class="dim">Your games show up here after you finish one.</p>'}${r.top.length ? `<h2>Top players</h2><div class="tbl">${r.top.map((u, i) => `<div class="${u.name === m.name ? 'you' : ''}"><span class="num">${i + 1}</span><b class="nm">${face(u)}${esc(u.name)}</b><span class="dim">streak ${u.streak}</span><b class="num">${u.elo}</b></div>`).join('')}</div>` : ''}`;
   const bans = l => { const el = $('#bans'); if (!el) return; el.innerHTML = `<h2 style="margin-bottom:10px">Banned players</h2>${l.length ? l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(u.name)}</b><button class="btn sm" data-u="${u.id}">Unban</button></div>`).join('') : '<p class="dim">Nobody is banned.</p>'}`; el.onclick = e => { const b = e.target.closest('[data-u]'); if (b) quiet(act('unban', { id: +b.dataset.u }).then(x => bans(x.banned))); }; };
   if (r.banned) bans(r.banned);
 }
 
 // ---------- messages from the server ----------
 net.on = m => {
+  if (m.t === 'up' && link) { openLink().then(() => net.on(m)); return; }
+  if (m.t === 'verified') { net.on({ t: 'up' }); return; }
   if (m.t === 'up') {
     $('#offline').hidden = true; const t = mem.get('token'), first = !S.me;
     if (!t) { if (first && S.tab !== 'auth') go('auth'); return; }
-    call('resume', { token: t }).then(r => { S.queue = S.room = null; S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
+    call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
-  else if (m.t === 'me') S.me = m.me;
+  else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
   else if (m.t === 'game') {
-    const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; S.game = m;
+    const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; const keep = m.legal; S.game = m;
     if (m.over && G) G.arrows = G.marks = G.pick = null;
     if (fresh || m.over) { S.queue = S.room = null; if (dlg.open) dlg.close(); }
     if (fresh && m.kind === 'coach') S.say = '';
     if (fresh) { if (m.kind !== 'bot' && m.kind !== 'coach') S.last = null; beep('start'); go('game'); return; }
     if (m.fen !== old.fen) { beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); if (G) { G.arrows = G.marks = null; if (G.pick) { G.pick = null; if (S.tab === 'game') pickTip(); } } }
+    if (S.pre && (m.over || S.pre.id !== m.id)) S.pre = null;
+    if (S.pre && m.turn === m.you) { // my turn: play the premove if it is still possible
+      const k = m.legal.find(x => x === S.pre.m); S.pre = null;
+      if (k && !G?.pick) { S.game.legal = []; if (S.tab === 'game') drawGame(); act('move', { game: m.id, m: k }).catch(() => { m.legal = keep; if (S.tab === 'game') drawGame(); }); return; }
+    }
     if (m.over && !old.over) beep(m.over.result === 'win' ? 'win' : 'loss');
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }

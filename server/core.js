@@ -16,7 +16,7 @@ class Oops extends Error {}
 const need = (ok, msg) => { if (!ok) throw new Oops(msg); };
 const side = c => (c > 0 ? 'w' : 'b');
 
-export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now }) {
+export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now, mail = null }) {
   const conns = new Map();   // uid -> Set of connections
   const gone = new Map();    // uid -> time the last connection closed
   const games = new Map();   // id -> game
@@ -24,12 +24,13 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const queue = new Map();   // uid -> { time, since }
   const rooms = new Map();   // code -> { uid, fen, time, color }
   const rest = new Map();    // uid -> earliest time for the next tournament game
+  const waiting = new Set(); // connections that must confirm an email first
   let nextId = 1, lastPair = 0, stopped = false;
   const tz = tour.tz || 'Europe/Brussels', hours = tour.hours || [14, 19];
 
   const online = uid => conns.has(uid);
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
-  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner });
+  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, pic: u.pic || null, email: u.email || null });
 
   // ---------- games ----------
   function newGame({ kind, w, b, fen = null, time = 'none', tid = null }) {
@@ -43,7 +44,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       const p = g.p[s];
       if (p.bot) continue;
       const u = store.user(p.uid);
-      Object.assign(p, { name: u.name, elo: u.elo, streak: u.streak });
+      Object.assign(p, { name: u.name, elo: u.elo, streak: u.streak, pic: u.pic || null });
       if (u.owner) { g.owner = p.uid; g.ownerSide = s === 'w' ? 1 : -1; }
       inGame.set(p.uid, g); queue.delete(p.uid); dropRooms(p.uid);
     }
@@ -71,9 +72,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   function view(g, uid) {
     const you = g.p.w.uid === uid ? 'w' : 'b', mine = side(g.pos.turn) === you && !g.over;
-    const P = p => ({ name: p.name, elo: p.elo, bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
+    const P = p => ({ name: p.name, elo: p.elo, pic: p.pic || null, bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
     const v = {
-      t: 'game', id: g.id, kind: g.kind, custom: g.custom, casual: g.casual, time: g.time, you, fen: g.pos.fen(), turn: side(g.pos.turn), moves: g.moves, last: g.last, ver: g.ver,
+      t: 'game', id: g.id, kind: g.kind, custom: g.custom, casual: g.casual, time: g.time, tid: g.tid, you, fen: g.pos.fen(), turn: side(g.pos.turn), moves: g.moves, last: g.last, ver: g.ver,
       legal: mine ? legal(g).map(uci) : [], check: g.pos.inCheck() ? sqName(g.pos.king(g.pos.turn)) : null,
       clock: g.clock && { ...g.clock, run: g.over || (uid === g.owner && g.x.noClock && mine) ? null : side(g.pos.turn) },
       players: { w: P(g.p.w), b: P(g.p.b) }, offer: g.offer, over: g.over?.[you] || null,
@@ -214,7 +215,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (pts !== null && u) store.addGame(p.uid, { opp: o.name, oppElo: o.elo, kind: g.custom ? 'custom' : g.kind, result: pts === 1 ? 'win' : pts ? 'draw' : 'loss', delta });
       if (g.tid && pts !== null && u && !store.tour(g.tid).done) store.tourScore(g.tid, p.uid, pts * 2, pts === 1 ? 1 : 0);
       const after = u && store.user(p.uid);
-      out[s] = { result: pts === null ? 'none' : pts === 1 ? 'win' : pts ? 'draw' : 'loss', why, delta, elo: after?.elo, streak: after?.streak, counted: pts !== null && !g.casual && (fair || p.uid === g.owner), tour: !!g.tid };
+      out[s] = { result: pts === null ? 'none' : pts === 1 ? 'win' : pts ? 'draw' : 'loss', why, delta, elo: after?.elo, streak: after?.streak, counted: pts !== null && !g.casual && (fair || p.uid === g.owner), tour: !!g.tid && g.left !== p.uid };
       rest.set(p.uid, now() + 6000);
       if (inGame.get(p.uid) === g) inGame.delete(p.uid);
     }
@@ -252,6 +253,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
         need(!g.over && g.ver === v, 'The position changed, try again.'); play(g, mv); return { done: true };
       },
       undo() { rewind(g, mine); return { done: true }; },
+      async nopic() { need(!opp.bot, 'Bots have no picture.'); await store.delPic(opp.uid); showPic(opp.uid); return { text: `The picture of ${opp.name} is gone.` }; },
       stats(f) { const o = f(u), n = { ...o }; if (o.elo) n.peak = Math.max(u.peak, o.elo); if (o.streak) n.best = Math.max(u.best, o.streak); store.setUser(u.id, n); const a = store.user(u.id); Object.assign(g.p[side(mine)], { elo: a.elo, streak: a.streak }); push(u.id, { t: 'me', me: me(a) }); return { text: `You now have ${a.elo} ELO and a streak of ${a.streak}.` }; },
       end(r, why) { finish(g, r, why); return { done: true }; },
       kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, mine, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
@@ -275,7 +277,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     }
     return { arrows: r?.arrows, marks: r?.marks?.map(sqName), text: r?.text };
   }
+  // Tell a player, and whoever they are playing, about a new or removed picture.
+  function showPic(uid) { const u = store.user(uid), g = inGame.get(uid); push(uid, { t: 'me', me: me(u) }); if (g && !g.over) { g.p[g.p.w.uid === uid ? 'w' : 'b'].pic = u.pic || null; show(g); } }
   function ban(uid) {
+    store.delPic(uid).catch(e => console.error('picture:', e.message));
     store.setUser(uid, { banned: 1 }); store.delSessions(uid);
     queue.delete(uid); dropRooms(uid);
     push(uid, { t: 'banned' }); [...(conns.get(uid) || [])].forEach(c => logout(c));
@@ -324,7 +329,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     const cur = all.find(x => x.start <= t && t < x.end);
     if (!cur || t - lastPair < 2000) return;
     lastPair = t;
-    const idle = store.tourTable(cur.id).filter(r => online(r.uid) && !inGame.has(r.uid) && (rest.get(r.uid) || 0) < t);
+    const idle = store.tourTable(cur.id).filter(r => !r.out && online(r.uid) && !inGame.has(r.uid) && (rest.get(r.uid) || 0) < t);
     while (idle.length > 1) {
       const a = idle.shift(), i = Math.max(0, idle.findIndex(b => met.get(a.uid) !== b.uid)), b = idle.splice(i, 1)[0];
       met.set(a.uid, b.uid); met.set(b.uid, a.uid);
@@ -360,30 +365,66 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
   function session(u) { const t = token(); store.addSession(t, u.id); return t; }
 
+  // An account can only be used once its email address is confirmed.
+  async function admit(c, u, tok) {
+    if (!u.verified && await mail?.on()) { c.pend = u.id; waiting.add(c); return { verify: { name: u.name, email: u.email || null }, token: tok }; }
+    return enter(c, u, tok);
+  }
+  async function takeEmail(raw, uid) {
+    const e = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    need(e.length <= 100 && /^[^\s@"<>]+@[^\s@"<>]+\.[a-z]{2,}$/.test(e), 'Type a real email address.');
+    await store.refresh?.({ email: e });
+    const o = store.userByEmail(e);
+    if (o && o.id !== uid) { need(!o.verified && !o.owner, 'That email already belongs to an account. Log in instead.'); store.setUser(o.id, { email: null }); }
+    return e;
+  }
+
   const open = { // allowed without an account
-    async register({ name, pass }) {
+    async hello() { return { emails: !!await mail?.on() }; },
+    async register({ name, pass, email }) {
       need(typeof name === 'string' && /^[A-Za-z0-9_]{3,16}$/.test(name), 'Use 3 to 16 letters, numbers or _ for your username.');
       need(typeof pass === 'string' && pass.length >= 8 && pass.length <= 100, 'Your password needs at least 8 characters.');
-      need(name.toLowerCase() !== OWNER.toLowerCase() && !store.userByName(name), 'That username is taken.');
       await store.refresh?.({ name });
+      const old = store.userByName(name); // a name is free again if nobody confirmed it within a day
+      if (old?.email && !old.verified && !old.owner && !(old.wins + old.losses + old.draws) && now() - old.created > 864e5) store.delUser(old.id);
+      need(name.toLowerCase() !== OWNER.toLowerCase() && !store.userByName(name), 'That username is taken.');
+      const e = await mail?.on() ? await takeEmail(email, 0) : null;
       const h = await hash(pass);
       need(!store.userByName(name), 'That username is taken.');
-      const u = store.user(store.addUser(name, h));
-      return enter(this, u, session(u));
+      const id = store.addUser(name, h); if (e) store.setUser(id, { email: e });
+      const u = store.user(id);
+      return admit(this, u, session(u));
     },
     async login({ name, pass }) {
       need(typeof name === 'string' && typeof pass === 'string' && pass.length <= 100, 'Wrong username or password.');
-      await store.refresh?.({ name: name.trim() });
-      const u = store.userByName(name.trim());
+      const who = name.trim(), byMail = who.includes('@');
+      await store.refresh?.(byMail ? { email: who.toLowerCase() } : { name: who });
+      const m = byMail ? store.userByEmail(who.toLowerCase()) : null, u = byMail ? (m?.verified ? m : undefined) : store.userByName(who);
       need(await verify(pass, u?.pass), 'Wrong username or password.');
       need(!store.user(u.id).banned, 'This account is banned.');
-      return enter(this, store.user(u.id), session(u));
+      return admit(this, store.user(u.id), session(u));
     },
     async resume({ token: t }) {
       if (typeof t === 'string') await store.refresh?.({ token: t });
       const uid = typeof t === 'string' && store.session(t), u = uid && store.user(uid);
       need(u && !u.banned, 'Please log in again.');
-      return enter(this, u, t);
+      return admit(this, u, t);
+    },
+    async setEmail({ email }) {
+      const u = this.pend && store.user(this.pend); need(u && !u.verified, 'Please log in again.');
+      need(!u.owner || !u.email, 'The email of Drift is set by the server.');
+      const e = await takeEmail(email, u.id); store.setUser(u.id, { email: e });
+      return { verify: { name: u.name, email: e } };
+    },
+    // The link in the email was opened, maybe on another device.
+    async confirmEmail({ jwt }) {
+      need(mail && typeof jwt === 'string', 'This link does not work.');
+      const e = await mail.check(jwt); need(e, 'This link does not work any more. Ask for a new email.');
+      await store.refresh?.({ email: e });
+      const u = store.userByEmail(e); need(u, 'No ChessIt account is waiting for this email.');
+      if (!u.verified) store.setUser(u.id, { verified: 1 });
+      for (const c of [...waiting]) if (c.pend === u.id) { waiting.delete(c); c.send({ t: 'verified' }); }
+      return { name: u.name };
     },
   };
   const game = (u, id) => { const g = inGame.get(u.id); need(g && g.id === id && !g.over, 'That game is over.'); return g; };
@@ -394,6 +435,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     profile: u => ({ me: me(u), games: store.games(u.id), learned: store.learned(u.id).length, top: store.top(), banned: u.owner ? store.banned() : undefined }),
     style(u, { board, pieces }) { need([board, pieces].every(s => /^[a-z0-9-]{1,24}$/.test(s)), 'Unknown style.'); store.setUser(u.id, { board, pieces }); return {}; },
     deleteAccount(u, { pass }) { need(!u.owner, 'The Drift account cannot be deleted.'); free(u); return verify(String(pass || ''), u.pass).then(ok => { need(ok, 'Wrong password.'); free(u); queue.delete(u.id); dropRooms(u.id); push(u.id, { t: 'bye' }); [...conns.get(u.id) || []].forEach(logout); gone.delete(u.id); store.delUser(u.id); return {}; }); },
+    async delPic(u) { await store.delPic(u.id); showPic(u.id); return {}; },
     unban(u, { id }) { need(u.owner, 'Unknown request.'); store.setUser(+id, { banned: 0 }); return { banned: store.banned() }; },
 
     bot(u, { id, fen, color, time = 'none' }) {
@@ -459,10 +501,15 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
     tours(u) {
       const t = now(), up = slots().filter(s => s.end > t).slice(0, 2);
-      return { now: t, tours: up.map(s => { store.tour(s.id); const tb = store.tourTable(s.id); return { ...s, live: s.start <= t, joined: tb.some(r => r.uid === u.id), table: tb.slice(0, 50).map(({ uid, ...r }) => r), count: tb.length }; }), past: store.lastTours() };
+      return { now: t, tours: up.map(s => { store.tour(s.id); const tb = store.tourTable(s.id); return { ...s, live: s.start <= t, joined: tb.some(r => r.uid === u.id && !r.out), left: tb.some(r => r.uid === u.id && r.out), table: tb.slice(0, 50).map(({ uid, out, ...r }) => r), count: tb.length }; }), past: store.lastTours() };
     },
     joinTour(u, { id }) { need(slots().some(s => s.id === id && s.end > now()), 'That tournament is over.'); store.tour(id); store.joinTour(id, u.id); return {}; },
-    leaveTour(u, { id }) { store.leaveTour(String(id), u.id); return {}; },
+    // Works at any moment. A tournament game that is still going counts as a loss.
+    leaveTour(u, { id }) {
+      const g = inGame.get(u.id);
+      if (g?.tid && g.tid === id) { g.left = u.id; finish(g, g.p.w.uid === u.id ? -1 : 1, 'player left the tournament'); }
+      store.leaveTour(String(id), u.id); return {};
+    },
   };
 
   return {
@@ -472,7 +519,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       try {
         const f = msg.t;
         let r;
-        if (Object.hasOwn(open, f)) { if (c.uid) logout(c); r = await open[f].call(c, msg.d || {}); } else {
+        if (Object.hasOwn(open, f)) { if (c.uid) logout(c); if (f !== 'setEmail') { waiting.delete(c); } r = await open[f].call(c, msg.d || {}); } else {
           need(Object.hasOwn(authed, f), 'Unknown request.');
           const u = c.uid && store.user(c.uid); need(u, 'Please log in again.');
           r = await authed[f].call(c, u, msg.d || {});
@@ -484,13 +531,22 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
         c.send({ re, err: e instanceof Oops ? e.message : 'Something went wrong. Try again.' });
       }
     },
-    close(c) { c.closed = true; if (c.uid) logout(c); },
+    // A picture arrives over plain HTTP, with the login token of the player.
+    async setPic(tok, mime, data) {
+      if (tok) await store.refresh?.({ token: tok });
+      const uid = tok && store.session(tok), u = uid && store.user(uid);
+      if (!u || u.banned || (!u.verified && await mail?.on())) return false;
+      await store.setPic(u.id, mime, data); showPic(u.id); return true;
+    },
+    close(c) { c.closed = true; waiting.delete(c); if (c.uid) logout(c); },
     tick, stop() { stopped = true; },
-    async seedOwner(pass) {
+    async seedOwner(pass, email) {
       const u = store.userByName(OWNER);
       if (!pass) return !!u;
       if (!u) store.addUser(OWNER, await hash(pass), 1);
       else if (!await verify(pass, u.pass)) { store.setUser(u.id, { pass: await hash(pass), owner: 1 }); store.delSessions(u.id); }
+      const o = store.userByName(OWNER), e = email?.trim().toLowerCase();
+      if (e && o.email !== e) store.setUser(o.id, { email: e, verified: 0 });
       return true;
     },
     _: { games, inGame, slots },

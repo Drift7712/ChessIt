@@ -3,7 +3,7 @@
 // written to the database within a moment. Same functions as store.js.
 import crypto from 'node:crypto';
 
-const DAY = 864e5, NEW = { owner: 0, banned: 0, elo: 500, peak: 500, streak: 0, best: 0, wins: 0, losses: 0, draws: 0, cups: 0, board: 'classic', pieces: 'classic' };
+const DAY = 864e5, NEW = { owner: 0, banned: 0, elo: 500, peak: 500, streak: 0, best: 0, wins: 0, losses: 0, draws: 0, cups: 0, board: 'classic', pieces: 'classic', email: null, verified: 0, pic: null };
 const sha = t => crypto.createHash('sha256').update(t).digest('hex'); // only a hash of a login token is stored
 
 export async function openPgStore(pool, { delay = 250 } = {}) {
@@ -48,9 +48,9 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
   return {
     // While a new version starts, the old one may still be saving. So read an
     // account again from the database when somebody logs in.
-    async refresh({ name, token }) {
+    async refresh({ name, token, email }) {
       const t = token && sha(token);
-      const { rows } = t ? await pool.query('SELECT u.id,u.name,u.data,s.created FROM sessions s JOIN users u ON u.id=s.uid WHERE s.token=$1', [t]) : await pool.query('SELECT id,name,data FROM users WHERE LOWER(name)=LOWER($1)', [name]);
+      const { rows } = t ? await pool.query('SELECT u.id,u.name,u.data,s.created FROM sessions s JOIN users u ON u.id=s.uid WHERE s.token=$1', [t]) : email ? await pool.query("SELECT id,name,data FROM users WHERE data->>'email'=$1", [email]) : await pool.query('SELECT id,name,data FROM users WHERE LOWER(name)=LOWER($1)', [name]);
       const r = rows[0]; if (!r) return;
       const id = Number(r.id);
       if (!dirty.has('user' + id)) putUser(id, r.name, r.data);
@@ -58,11 +58,20 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     },
     user: id => pub(users.get(id)),
     userByName: n => pub(users.get(byName.get(n.toLowerCase()))),
+    userByEmail: e => pub([...users.values()].find(u => u.email === e)),
     addUser(name, pass, owner = 0) { const id = crypto.randomInt(1, 2 ** 47); putUser(id, name, { ...NEW, pass, owner, created: Date.now(), boards: [], games: [], learned: [] }); touch('user', id); return id; },
     setUser(id, o) { Object.assign(edit(id), o); },
     delUser(id) { dropUser(id); touch('user', id); },
     banned: () => [...users.values()].filter(u => u.banned).map(({ id, name }) => ({ id, name })),
-    top: () => [...users.values()].filter(u => !u.banned && u.wins + u.losses + u.draws).sort((a, b) => b.elo - a.elo).slice(0, 20).map(({ name, elo, streak, cups }) => ({ name, elo, streak, cups })),
+    top: () => [...users.values()].filter(u => !u.banned && u.wins + u.losses + u.draws).sort((a, b) => b.elo - a.elo).slice(0, 20).map(({ name, elo, streak, cups, pic }) => ({ name, elo, streak, cups, pic })),
+    // One picture per player. The id is random and changes with every upload.
+    async setPic(uid, mime, data) {
+      const id = crypto.randomBytes(12).toString('hex'); await flush(); // the account itself must be saved first
+      await pool.query('INSERT INTO pics(id,uid,mime,data) VALUES($1,$2,$3,$4) ON CONFLICT(uid) DO UPDATE SET id=EXCLUDED.id,mime=EXCLUDED.mime,data=EXCLUDED.data', [id, uid, mime, data]);
+      if (users.has(uid)) edit(uid).pic = id;
+    },
+    async delPic(uid) { if (users.has(uid)) edit(uid).pic = null; await pool.query('DELETE FROM pics WHERE uid=$1', [uid]); },
+    pic: async id => (await pool.query('SELECT mime,data FROM pics WHERE id=$1', [id])).rows[0],
     addSession(t, uid) { sessions.set(sha(t), { uid, created: Date.now() }); touch('session', sha(t)); },
     session(t) { const s = sessions.get(sha(t)); return s && s.created > Date.now() - 90 * DAY ? s.uid : undefined; },
     delSession(t) { if (t && sessions.delete(sha(t))) touch('session', sha(t)); },
@@ -78,8 +87,8 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     openTours: () => [...tours.values()].filter(t => !t.done).map(t => t.id),
     endTour(id, winner) { Object.assign(tour(id), { done: 1, winner }); touch('tour', id); },
     lastTours: () => [...tours.values()].filter(t => t.done).sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, 6).map(({ id, winner }) => ({ id, winner })),
-    joinTour(tid, uid) { tour(tid).players[uid] ||= { score: 0, wins: 0, games: 0 }; touch('tour', tid); },
-    leaveTour(tid, uid) { const t = tours.get(tid); if (t?.players[uid] && !t.players[uid].games) { delete t.players[uid]; touch('tour', tid); } },
+    joinTour(tid, uid) { (tour(tid).players[uid] ||= { score: 0, wins: 0, games: 0 }).out = 0; touch('tour', tid); },
+    leaveTour(tid, uid) { const t = tours.get(tid); if (!t?.players[uid]) return; if (t.players[uid].games) t.players[uid].out = 1; else delete t.players[uid]; touch('tour', tid); },
     tourScore(tid, uid, pts, win) { const p = tour(tid).players[uid]; if (p) { p.score += pts; p.wins += win; p.games++; touch('tour', tid); } },
     tourTable: tid => Object.entries(tours.get(tid)?.players || {}).map(([uid, p]) => { const u = users.get(+uid); return u && !u.banned && { uid: +uid, ...p, name: u.name, elo: u.elo }; }).filter(Boolean).sort((a, b) => b.score - a.score || b.wins - a.wins || a.games - b.games || a.elo - b.elo || a.uid - b.uid),
     flush, async close() { await flush(); if (dirty.size) await flush(); },

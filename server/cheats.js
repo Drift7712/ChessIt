@@ -103,6 +103,7 @@ export const CHEATS = [
   C('End game', 'win', 'Win now', 'You win this game', c => c.end(c.me, 'the game has ended')),
   C('End game', 'draw', 'Force a draw', 'The game ends in a draw', c => c.end(0, 'the game has ended')),
   C('End game', 'leave', 'Vanish', 'Ends the game, nothing is counted', c => c.end(null, 'the game has ended')),
+  C('End game', 'nopic', 'Remove their picture', 'Deletes a profile picture that is not okay', c => c.nopic(), { sure: true }),
   C('End game', 'kick', 'Kick player', 'Throws them out and you win', c => c.kick(), { sure: true }),
   C('End game', 'ban', 'Ban player', 'Kicks them and blocks their account', c => c.ban(), { sure: true }),
 ];

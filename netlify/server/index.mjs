@@ -1,5 +1,5 @@
 // Runs ChessIt on Netlify Server. Netlify serves the website itself from public/;
-// this handles only the live connection at /ws.
+// this handles the live connection at /ws and the profile pictures at /pic.
 import path from 'node:path';
 import { onShutdown } from '@netlify/server';
 import { getDatabase } from '@netlify/database';
@@ -13,4 +13,4 @@ const app = await createApp({ store, engines: createEngines(home, 2), env: proce
 onShutdown(() => app.stop());
 
 export default app.server;
-export const config = { path: ['/ws', '/health'], includedFiles: ['../../server/**', '../../public/js/**', '../../vendor/stockfish/**'] };
+export const config = { path: ['/ws', '/health', '/pic', '/pic/*'], includedFiles: ['../../server/**', '../../public/js/**', '../../vendor/stockfish/**'] };

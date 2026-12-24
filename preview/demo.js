@@ -16,7 +16,7 @@ const store = {
   setUser: (id, o) => Object.assign(find(id), o), banned: () => [], top: () => T.users.filter(u => u.wins + u.losses + u.draws).sort((a, b) => b.elo - a.elo),
   delUser: id => { T.users = T.users.filter(u => u.id !== id); T.boards = T.boards.filter(b => b.uid !== id); T.games = T.games.filter(g => g.uid !== id); },
   addSession: (t, uid) => { T.sessions[t] = uid; }, session: t => T.sessions[t], delSession: t => { delete T.sessions[t]; }, delSessions: uid => { for (const t in T.sessions) if (T.sessions[t] === uid) delete T.sessions[t]; },
-  boards: uid => T.boards.filter(b => b.uid === uid), addBoard: (uid, name, fen) => T.boards.unshift({ id: ++T.n, uid, name, fen }), delBoard: (uid, id) => { T.boards = T.boards.filter(b => b.id !== id); },
+  async delPic() {}, boards: uid => T.boards.filter(b => b.uid === uid), addBoard: (uid, name, fen) => T.boards.unshift({ id: ++T.n, uid, name, fen }), delBoard: (uid, id) => { T.boards = T.boards.filter(b => b.id !== id); },
   addGame: (uid, g) => T.games.unshift({ uid, ...g }), games: uid => T.games.filter(g => g.uid === uid).slice(0, 15),
   learned: uid => (T.learned ||= {})[uid] || [], learn: (uid, id) => { const l = ((T.learned ||= {})[uid] ||= []); if (!l.includes(id)) l.push(id); },
   tour: id => (T.tours[id] ||= { id, done: 0 }), openTours: () => [], lastTours: () => [], tourTable: () => [],
