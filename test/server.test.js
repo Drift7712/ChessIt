@@ -180,7 +180,7 @@ test('leaving a tournament while it runs', async () => {
 
 test('profile pictures', async () => {
   const gif = Buffer.concat([Buffer.from('GIF89a'), Buffer.from([10, 0, 10, 0, 0, 0, 0, 0])]);
-  assert.equal(checkPicture(gif), 'image/gif'); assert.throws(() => checkPicture(Buffer.from('<svg onload=alert(1)>'.padEnd(50))), /photo or a GIF/);
+  assert.equal(checkPicture(gif), 'image/gif'); assert.throws(() => checkPicture(Buffer.from('<svg onload=alert(1)>'.padEnd(50))), /photo, PNG or GIF/);
   assert.throws(() => checkPicture(Buffer.concat([gif, Buffer.alloc(2.1e6)])), /2 MB/); const big = Buffer.from(gif); big.writeUInt16LE(9000, 6); assert.throws(() => checkPicture(big), /too wide/);
   const w = setup(), d = await w.user('Drift'), b = w.conn(), r = await b.call('register', { name: 'Bob', pass: 'password1' });
   assert.equal(await w.core.setPic('nope', 'image/gif', gif), false); await w.match(d, b);

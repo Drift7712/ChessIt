@@ -12,5 +12,5 @@ export function checkPicture(b) {
     if (!w || !h || w > 1200 || h > 1200) bad('That GIF is too wide or too high.');
     return 'image/gif';
   }
-  return bad('Use a photo or a GIF.');
+  return bad('Use a photo, PNG or GIF.');
 }
