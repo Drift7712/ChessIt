@@ -1,0 +1,15 @@
+CREATE TABLE users (
+  id BIGINT PRIMARY KEY,
+  name TEXT NOT NULL,
+  data JSONB NOT NULL
+);
+CREATE UNIQUE INDEX users_name ON users (LOWER(name));
+CREATE TABLE sessions (
+  token TEXT PRIMARY KEY,
+  uid BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created BIGINT NOT NULL
+);
+CREATE TABLE tours (
+  id TEXT PRIMARY KEY,
+  data JSONB NOT NULL
+);

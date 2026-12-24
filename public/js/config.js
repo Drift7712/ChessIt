@@ -3,6 +3,6 @@
 // window.CHESSIT_SERVER = 'https://chessit.example.com';
 window.CHESSIT_SERVER = '';
 
-// Playing other people (online, private matches, tournaments). While this is
-// false the site shows "Coming soon" there. Change it to true to open it.
-window.CHESSIT_ONLINE = false;
+// Playing other people (online, private matches, tournaments). Change this to
+// false to show "Coming soon" there instead.
+window.CHESSIT_ONLINE = true;

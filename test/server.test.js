@@ -2,16 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCore } from '../server/core.js';
 import { openStore } from '../server/store.js';
+import { openPgStore } from '../server/pgstore.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain } from '../public/js/explain.js';
 import { CHEATS } from '../server/cheats.js';
 import { analyse, botMove } from '../public/js/engine.js';
 import { Position, START, uci } from '../public/js/chess.js';
 
+// TEST_STORE=pg runs the same tests on the Netlify store (see pgstore.test.js).
+let MEM = null;
+if (process.env.TEST_STORE === 'pg') { const pool = { query: async () => ({ rows: [] }) }, made = []; for (let i = 0; i < 60; i++) made.push(await openPgStore(pool, { delay: 5 })); MEM = () => made.pop(); }
+
 const flush = () => new Promise(r => setTimeout(r, 5));
 function setup(t0 = Date.UTC(2026, 5, 10, 6)) {
   const w = { t: t0 }; let k = 0;
-  w.store = openStore(':memory:');
+  w.store = MEM ? MEM() : openStore(':memory:');
   w.core = createCore({
     store: w.store, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
     hash: async p => 'h' + p, verify: async (p, h) => h === 'h' + p, token: () => 'tok' + ++k,

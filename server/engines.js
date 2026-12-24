@@ -2,10 +2,10 @@
 // slows down other people's games.
 import { Worker } from 'node:worker_threads';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 
-const SF = fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url));
 
 // Stockfish expects a board that could come from a real game. Anything else
 // (nine queens, four rows of pawns) goes to our own engine.
@@ -20,9 +20,9 @@ export function normalArmy(fen) {
 }
 
 class Own {
-  constructor() { this.start(); }
+  constructor(home) { this.file = pathToFileURL(path.join(home, 'server/worker.js')); this.start(); }
   start() {
-    const w = this.w = new Worker(new URL('./worker.js', import.meta.url));
+    const w = this.w = new Worker(this.file);
     w.on('message', m => this.done?.(m.err && new Error(m.err), m.ok));
     w.on('error', e => { if (this.w === w) { this.start(); this.done?.(e); } });
   }
@@ -37,10 +37,11 @@ class Own {
 }
 
 class Stockfish {
+  constructor(home) { this.file = path.join(home, 'vendor/stockfish/stockfish-19-lite-single.js'); }
   run({ fen, elo, ms = 300, lines = 1, avoid = [] }) {
     return new Promise((res, rej) => {
       if (!this.p) {
-        this.p = spawn(process.execPath, [SF], { stdio: ['pipe', 'pipe', 'ignore'] });
+        this.p = spawn(process.execPath, [this.file], { stdio: ['pipe', 'pipe', 'ignore'] });
         this.p.stdin.on('error', () => {});
         let buf = '';
         this.p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { this.line?.(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } });
@@ -67,16 +68,17 @@ class Stockfish {
 }
 
 class Pool {
-  constructor(Kind, n) { this.free = Array.from({ length: n }, () => new Kind()); this.all = [...this.free]; this.q = []; }
+  constructor(Kind, n, home) { this.free = Array.from({ length: n }, () => new Kind(home)); this.all = [...this.free]; this.q = []; }
   async run(job) {
     const w = this.free.pop() || await new Promise(r => this.q.push(r));
     try { return await w.run(job); } finally { const next = this.q.shift(); next ? next(w) : this.free.push(w); }
   }
 }
 
-export function createEngines() {
-  const n = Math.max(1, Math.min(4, os.availableParallelism() - 1));
-  const own = new Pool(Own, n), sf = new Pool(Stockfish, n);
+// `home` is the project folder, `max` how many engines of each kind may run.
+export function createEngines(home = fileURLToPath(new URL('../', import.meta.url)), max = 4) {
+  const n = Math.max(1, Math.min(max, os.availableParallelism() - 1));
+  const own = new Pool(Own, n, home), sf = new Pool(Stockfish, n, home);
   return {
     // One move for a bot of this strength. `avoid` lists moves that are not allowed.
     async bot(fen, elo, avoid = []) {

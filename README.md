@@ -30,9 +30,11 @@ Open http://localhost:3000. Phones on the same wifi can open `http://<your compu
 
 ## Put it on the internet
 
-GitHub alone cannot run ChessIt: GitHub Pages only shows fixed pages, and ChessIt needs a server for accounts, online games and tournaments. GitHub stores the code; a hosting company runs it.
+### Netlify
 
-With Render: choose New > Blueprint on render.com, pick this GitHub repository, and type Drift's password when it asks for `DRIFT_PASSWORD`. The settings are in `render.yaml`. That plan costs money each month because it includes a permanent disk.
+The website is served from `public/`, the game server is `netlify/server/index.mjs` (Netlify Server) and accounts are in Netlify Database. Set `DRIFT_PASSWORD` under Project configuration > Environment variables, then deploy again after every change to it.
+
+On the free plan one small server runs. It stops after 5 quiet minutes and starts again when somebody opens the site. Accounts stay safe, but a new version ends games that are being played.
 
 ### Any other host
 
@@ -48,9 +50,9 @@ Any host that runs Docker or Node, keeps **one** server running and offers a **p
 
 Empty `public/js/config.js` again before you deploy the website, or keep the full address there for both.
 
-## Opening online play
+## Closing online play
 
-Online games, private matches and tournaments show "Coming soon". To open them, change `window.CHESSIT_ONLINE` to `true` in `public/js/config.js`.
+To show "Coming soon" at online games, private matches and tournaments, change `window.CHESSIT_ONLINE` to `false` in `public/js/config.js`.
 
 ## Rules worth knowing
 

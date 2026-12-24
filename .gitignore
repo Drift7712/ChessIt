@@ -5,3 +5,4 @@ data/
 android/.gradle/
 android/app/build/
 ios/App/build/
+.netlify/

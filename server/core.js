@@ -365,6 +365,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       need(typeof name === 'string' && /^[A-Za-z0-9_]{3,16}$/.test(name), 'Use 3 to 16 letters, numbers or _ for your username.');
       need(typeof pass === 'string' && pass.length >= 8 && pass.length <= 100, 'Your password needs at least 8 characters.');
       need(name.toLowerCase() !== OWNER.toLowerCase() && !store.userByName(name), 'That username is taken.');
+      await store.refresh?.({ name });
       const h = await hash(pass);
       need(!store.userByName(name), 'That username is taken.');
       const u = store.user(store.addUser(name, h));
@@ -372,12 +373,14 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     },
     async login({ name, pass }) {
       need(typeof name === 'string' && typeof pass === 'string' && pass.length <= 100, 'Wrong username or password.');
+      await store.refresh?.({ name: name.trim() });
       const u = store.userByName(name.trim());
       need(await verify(pass, u?.pass), 'Wrong username or password.');
       need(!store.user(u.id).banned, 'This account is banned.');
       return enter(this, store.user(u.id), session(u));
     },
-    resume({ token: t }) {
+    async resume({ token: t }) {
+      if (typeof t === 'string') await store.refresh?.({ token: t });
       const uid = typeof t === 'string' && store.session(t), u = uid && store.user(uid);
       need(u && !u.banned, 'Please log in again.');
       return enter(this, u, t);

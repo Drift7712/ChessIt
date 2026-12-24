@@ -12,12 +12,15 @@
     "app:sync": "npx cap sync"
   },
   "dependencies": {
+    "@netlify/database": "^2.0.6",
+    "@netlify/server": "^0.2.4",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/cli": "^8.7.2",
     "@capacitor/core": "^9.2.1",
-    "@capacitor/ios": "^9.2.1"
+    "@capacitor/ios": "^9.2.1",
+    "@netlify/database-dev": "^1.0.2"
   }
 }
