@@ -11,6 +11,7 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS boards(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, name TEXT, fen TEXT);
   CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, opp TEXT, oppElo INTEGER, kind TEXT, result TEXT, delta INTEGER, at INTEGER);
   CREATE INDEX IF NOT EXISTS games_uid ON games(uid, id);
+  CREATE TABLE IF NOT EXISTS learned(uid INTEGER REFERENCES users(id) ON DELETE CASCADE, lesson TEXT, PRIMARY KEY(uid, lesson));
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
   const cache = {};
@@ -33,6 +34,8 @@ export function openStore(file) {
     delBoard: (uid, id) => q('DELETE FROM boards WHERE uid=? AND id=?').run(uid, id),
     addGame: (uid, g) => q('INSERT INTO games(uid,opp,oppElo,kind,result,delta,at) VALUES(?,?,?,?,?,?,?)').run(uid, g.opp, g.oppElo, g.kind, g.result, g.delta, Date.now()),
     games: uid => q('SELECT opp,oppElo,kind,result,delta,at FROM games WHERE uid=? ORDER BY id DESC LIMIT 15').all(uid),
+    learned: uid => q('SELECT lesson FROM learned WHERE uid=?').all(uid).map(r => r.lesson),
+    learn: (uid, id) => q('INSERT OR IGNORE INTO learned VALUES(?,?)').run(uid, id),
     tour(id) { q('INSERT OR IGNORE INTO tours(id) VALUES(?)').run(id); return q('SELECT * FROM tours WHERE id=?').get(id); },
     openTours: () => q('SELECT id FROM tours WHERE done=0').all().map(r => r.id),
     endTour: (id, winner) => q('UPDATE tours SET done=1,winner=? WHERE id=?').run(winner, id),

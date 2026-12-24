@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCore } from '../server/core.js';
 import { openStore } from '../server/store.js';
+import { OPENINGS } from '../public/js/openings.js';
+import { explain } from '../public/js/explain.js';
 import { CHEATS } from '../server/cheats.js';
 import { analyse, botMove } from '../public/js/engine.js';
 import { Position, START, uci } from '../public/js/chess.js';
@@ -120,6 +122,25 @@ test('a pawn can become any piece, also with "move anywhere"', async () => {
     await w.match(d, b, { fen, time: 'none' }); await d.cheat('free'); await d.move('a7d8' + k); assert.equal(d.g().fen.slice(0, 2), '3' + P);
     if (!d.g().over) await d.cheat('leave');
   }
+});
+
+test('lessons: every line is legal and names a player', async () => {
+  assert.ok(OPENINGS.length > 200); assert.ok(OPENINGS.some(o => o.name.includes('Alien Gambit')));
+  for (const o of OPENINGS) { const p = new Position(); assert.ok(o.who && o.idea, o.id); for (const m of o.line) { const k = p.legal().find(x => uci(x) === m); assert.ok(k !== undefined, o.id + ' ' + m); assert.ok(explain(p.fen(), m), o.id); p.make(k); } }
+  const w = setup(), a = await w.user('Ann');
+  await a.call('learned', { id: OPENINGS[0].id }); await a.call('learned', { id: OPENINGS[0].id }); await assert.rejects(a.call('learned', { id: 'x' }), /Unknown/);
+  assert.deepEqual((await a.call('lessons')).learned, [OPENINGS[0].id]);
+});
+
+test('coach game: comments, hint, take back, no ELO', async () => {
+  const w = setup(), a = await w.user('Ann'), said = () => a.got.filter(m => m.t === 'coach').length;
+  await a.call('coach', { id: 'rosa', color: 'w' }); assert.equal(a.g().players.b.elo, 500);
+  await a.call('hint', { game: a.g().id }); assert.ok(a.got.findLast(m => m.t === 'coach').arrow);
+  const n = said(); await a.move('e2e4'); for (let i = 0; i < 100 && (said() === n || a.g().moves.length < 2); i++) await flush();
+  assert.ok(said() > n); assert.equal(a.g().moves.length, 2);
+  await a.call('takeback', { game: a.g().id }); assert.equal(a.g().fen, START);
+  await a.call('resign', { game: a.g().id }); assert.equal(a.me().elo, 500); assert.equal(a.me().losses, 0);
+  await a.call('bot', { id: 35, color: 'w' }); assert.equal(a.g().players.b.elo, 3500); await assert.rejects(a.call('takeback', { game: a.g().id }), /Only a coach/);
 });
 
 test('Drift: kick and ban', async () => {

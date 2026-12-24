@@ -1,5 +1,5 @@
-// The 25 bots, weakest first. `say` describes how they play.
-// Portraits: pawns for beginners up to the king for the last bot.
+// The 35 bots, weakest first. `say` describes how they play.
+// Portraits: pawns for beginners up to kings for the strongest.
 const B = `Oliver|Just learned how the pieces move.
 Emma|Likes to bring the queen out early.
 Hugo|Often forgets to protect pieces.
@@ -24,10 +24,20 @@ Casimir|Punishes every small mistake.
 Octavia|Calm under attack, deadly after.
 Leopold|Plays for a tiny edge and keeps it.
 Seraphina|Almost no weaknesses.
-The Grandmaster|The last one. Good luck.`;
-const SETS = ['staunton', 'steel', 'jade', 'royal', 'club'];
-export const LEVELS = ['Beginner', 'Casual', 'Club player', 'Expert', 'Master'];
+The Grandmaster|Knows every opening you know.
+Maximilian|Turns a tiny plus into a win.
+Valentina|Calculates ten moves deep.
+Sebastian|Defends positions that look lost.
+Anastasia|Attacks without taking risks.
+Alexander|Stronger than almost every human.
+Cassandra|Sees your plan before you do.
+Ulysses|Stronger than any human ever was.
+Athena|Never forgets, never gets tired.
+Prometheus|Finds moves nobody understands.
+The Oracle|The very last one. Nobody beats it. Yet.`;
+const SETS = ['staunton', 'steel', 'jade', 'royal', 'club'], TOP = ['gold', 'crystal', 'samurai', 'cyborg', 'demonic'];
+export const LEVELS = ['Beginner', 'Casual', 'Club player', 'Expert', 'Master', 'Legend', 'Machine'];
 export const BOTS = B.split('\n').map((l, i) => {
   const [name, say] = l.split('|');
-  return { id: i + 1, elo: (i + 1) * 100, name, say, level: LEVELS[i / 5 | 0], set: SETS[i % 5], piece: i === 24 ? 'K' : 'PNBRQ'[i / 5 | 0] };
+  return { id: i + 1, elo: (i + 1) * 100, name, say, level: LEVELS[i / 5 | 0], set: (i < 30 ? SETS : TOP)[i % 5], piece: 'PNBRQKK'[i / 5 | 0] };
 });

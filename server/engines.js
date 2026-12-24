@@ -81,7 +81,10 @@ export function createEngines() {
     // One move for a bot of this strength. `avoid` lists moves that are not allowed.
     async bot(fen, elo, avoid = []) {
       if (elo >= 1400 && !avoid.length && normalArmy(fen)) {
-        try { const r = await sf.run({ fen, elo, ms: +process.env.BOT_MS || 250 }); if (r[0]) return r[0].uci; } catch (e) { console.error('Stockfish failed, using own engine:', e.message); }
+        try { // Stockfish can hold back up to 3190 ELO. Above that it plays at full
+          // strength and gets more time for every 100 ELO.
+          const full = elo > 3190, ms = full ? 300 + (elo - 3200) * 4 : 250;
+          const r = await sf.run({ fen, elo: full ? 0 : elo, ms: +process.env.BOT_MS || ms }); if (r[0]) return r[0].uci; } catch (e) { console.error('Stockfish failed, using own engine:', e.message); }
       }
       return own.run({ fn: 'bot', fen, elo, avoid });
     },

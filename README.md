@@ -1,6 +1,6 @@
 # ChessIt
 
-Chess website and app: 25 bots (100 to 2500 ELO), online games, private matches with a code, a board editor, 60 board styles, 61 piece styles, and two tournaments a day.
+Chess website and app: 35 bots (100 to 3500 ELO), 6 coaches with 274 lessons on gambits, attacks and defences, online games, private matches with a code, a board editor, 60 board styles, 61 piece styles, and two tournaments a day.
 
 ## Start it on a computer
 
@@ -58,6 +58,10 @@ Online games, private matches and tournaments show "Coming soon". To open them, 
 - Drift's opponents never win or lose ELO, streak or record; only Drift's numbers change.
 - Restarting the server ends games in progress without a result.
 
+## Lessons
+
+`tools/lessons.txt` lists every lesson: name, side, player and idea. After a change, download `a.tsv` to `e.tsv` from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) and run `node tools/build-lessons.mjs <that folder>`. It stops if a name or move is wrong.
+
 ## Code
 
 `server/core.js` game rules, matches, tournaments · `server/cheats.js` Drift's menu (never sent to other players) · `server/engines.js` bots · `public/js/chess.js` chess rules · `public/js/boards.js`, `pieces.js`, `fx.js` styles.
@@ -66,4 +70,4 @@ Online games, private matches and tournaments show "Coming soon". To open them, 
 
 The classic pieces are by Cburnett and Rfc1394 (Wikimedia Commons), CC BY-SA 3.0.
 
-Bots from 1400 up use Stockfish (GPL-3.0, in `vendor/stockfish`), run as a separate program.
+Bots from 1400 up use Stockfish, which can only aim at a rating up to 3190; the 3200 to 3500 bots play at full strength with more and more thinking time. It is GPL-3.0, in `vendor/stockfish`, and runs as a separate program.

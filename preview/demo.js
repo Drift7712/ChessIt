@@ -18,6 +18,7 @@ const store = {
   addSession: (t, uid) => { T.sessions[t] = uid; }, session: t => T.sessions[t], delSession: t => { delete T.sessions[t]; }, delSessions: uid => { for (const t in T.sessions) if (T.sessions[t] === uid) delete T.sessions[t]; },
   boards: uid => T.boards.filter(b => b.uid === uid), addBoard: (uid, name, fen) => T.boards.unshift({ id: ++T.n, uid, name, fen }), delBoard: (uid, id) => { T.boards = T.boards.filter(b => b.id !== id); },
   addGame: (uid, g) => T.games.unshift({ uid, ...g }), games: uid => T.games.filter(g => g.uid === uid).slice(0, 15),
+  learned: uid => (T.learned ||= {})[uid] || [], learn: (uid, id) => { const l = ((T.learned ||= {})[uid] ||= []); if (!l.includes(id)) l.push(id); },
   tour: id => (T.tours[id] ||= { id, done: 0 }), openTours: () => [], lastTours: () => [], tourTable: () => [],
 };
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), jobs = new Map(); let j = 0;

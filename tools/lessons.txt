@@ -1,0 +1,283 @@
+# name in the Lichess openings list | side | player | idea.  "=" before the player: named after them.
+# With a "~" the moves are written out here, because the line is not in that list.
+# A fifth field gives a fuller line than the list has.
+[wg]
+King's Gambit|w|Boris Spassky|Give up the f-pawn to pull Black's pawn away and open the f-file.
+King's Gambit Accepted: Kieseritzky Gambit|w|=Lionel Kieseritzky|The knight jumps to e5 and eyes f7 at once.
+King's Gambit Accepted: Bishop's Gambit|w|Bobby Fischer|Bring the bishop first and do not fear the queen check on h4.
+King's Gambit Accepted: Muzio Gambit|w|Paul Morphy|Leave the knight hanging to get a huge lead on the f-file.|e4 e5 f4 exf4 Nf3 g5 Bc4 g4 O-O gxf3 Qxf3
+King's Gambit Accepted: Double Muzio Gambit|w|Alexei Shirov|Give a second piece to drag the king into the open.
+King's Gambit Accepted: Allgaier Gambit|w|=Johann Allgaier|The knight goes to g5 and will take on f7.
+King's Gambit Accepted: Salvio Gambit|w|=Alessandro Salvio|The knight attacks f7 and invites a wild queen check.
+King's Gambit Accepted: Breyer Gambit|w|=Gyula Breyer|The queen comes to f3 early to win the f4 pawn back.
+King's Gambit Accepted: Mason-Keres Gambit|w|=James Mason and Paul Keres|Develop the knight and let the king walk to e2.
+King's Gambit Accepted: Rosentreter Gambit|w|=Adolf Rosentreter|Open the centre at once and sacrifice on the kingside.
+King's Gambit Accepted: Philidor Gambit|w|=François-André Philidor|Play h4 to break up Black's pawn chain.
+King's Gambit Accepted: Greco Gambit|w|=Gioachino Greco|Push d4 and h4 against Black's row of pawns.
+King's Gambit Accepted: Hanstein Gambit|w|=Wilhelm Hanstein|Castle first, then open the kingside.
+King's Gambit Accepted: McDonnell Gambit|w|=Alexander McDonnell|Offer the knight and develop another piece.
+King's Gambit Accepted: Tartakower Gambit|w|=Savielly Tartakower|A quiet bishop move that stops the check on h4.
+King's Gambit Accepted: Lolli Gambit|w|=Giambattista Lolli|Sacrifice on f7 to chase the king.
+King's Gambit Accepted: Stamma Gambit|w|=Philipp Stamma|Push h4 before Black can hold the pawn with g5.
+King's Gambit Accepted: Carrera Gambit|w|=Pietro Carrera|The queen comes out to h5 right away.
+King's Gambit Accepted: Basman Gambit|w|=Michael Basman|A strange queen move that guards against the check.
+King's Gambit Accepted: Ghulam-Kassim Gambit|w|=Ghulam Kassim|Leave the knight and take the whole centre.
+Vienna Game: Vienna Gambit|w|Levy Rozman (GothamChess)|Like the King's Gambit, but with the knight already on c3.
+Vienna Game: Hamppe-Muzio Gambit|w|=Carl Hamppe|Castle, give a knight and storm down the f-file.
+Vienna Gambit, with Max Lange Defense: Steinitz Gambit|w|=Wilhelm Steinitz|Take the centre and trust the king to defend itself.
+Vienna Gambit, with Max Lange Defense: Pierce Gambit|w|=James and William Pierce|Offer a knight to open every line to the king.
+Italian Game: Evans Gambit|w|Garry Kasparov|Give the b-pawn to win time and build a big centre.|e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3
+Italian Game: Scotch Gambit|w|Paul Morphy|Open the centre before Black is ready.
+Italian Game: Jerome Gambit|w|=Alonzo Wheeler Jerome|Sacrifice two pieces to chase the king. Risky, but fun.
+Italian Game: Rosentreter Gambit|w|=Adolf Rosentreter|Strike with d4 at once and give a pawn for speed.
+Italian Game: Two Knights Defense, Fried Liver Attack|w|Giulio Cesare Polerio|Sacrifice a knight on f7 and pull the king to the middle.
+Italian Game: Two Knights Defense, Max Lange Attack|w|=Max Lange|Push e5 and open lines at the king in the middle.
+Scotch Game: Scotch Gambit|w|Paul Morphy|Do not take back. Develop the bishop and look at f7.
+Scotch Game: Göring Gambit|w|=Carl Theodor Göring|One or two pawns for fast development.
+Danish Gambit|w|Jacques Mieses|Give pawns so both bishops point at the king.|e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2
+Center Game: Halasz-McDonnell Gambit|w|=Tibor Halász and Alexander McDonnell|Push f4 and build a strong pair of pawns.
+Bishop's Opening: Urusov Gambit|w|=Sergey Urusov|A pawn for quick development and pressure on f7.
+Bishop's Opening: Boden-Kieseritzky Gambit|w|=Samuel Boden and Lionel Kieseritzky|Let Black take the knight, take back with the d-pawn and castle fast.
+Bishop's Opening: McDonnell Gambit|w|=Alexander McDonnell|Offer the b-pawn as in the Evans Gambit.
+Bishop's Opening: Lewis Gambit|w|=William Lewis|Strike with d4 while the bishops stare at each other.
+Bishop's Opening: Ponziani Gambit|w|=Domenico Lorenzo Ponziani|Open the centre with d4 and win time.
+Four Knights Game: Halloween Gambit|w|Steffen Jakob|Give a knight for a scary wall of pawns.|e4 e5 Nf3 Nc6 Nc3 Nf6 Nxe5 Nxe5 d4
+Four Knights Game: Scotch Variation, Belgrade Gambit|w|Nikola Karaklajić|Jump to d5 and leave the e-pawn hanging.
+Petrov's Defense: Cochrane Gambit|w|=John Cochrane|A knight for two pawns and an unsafe king.|e4 e5 Nf3 Nf6 Nxe5 d6 Nxf7 Kxf7 d4
+Philidor Defense: Morphy Gambit|w|=Paul Morphy|Develop the bishop first, take the pawn back later.
+Alekhine Defense: Krejcik Variation|w|=Josef Krejcik|Let Black take on e4, then sacrifice on f7.|e4 Nf6 Bc4 Nxe4 Bxf7+
+Alekhine Defense: Spielmann Gambit|w|=Rudolf Spielmann|Push e6 to break Black's pawns apart.
+Caro-Kann Defense: Alien Gambit|w|Witty Alien (YouTube)|Sacrifice the knight on f7 and hunt the king across the board.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3
+Caro-Kann Defense: von Hennig Gambit|w|=Heinrich von Hennig|Put the bishop on c4 and offer the e4 pawn.
+Caro-Kann Defense: Rasa-Studier Gambit|w|=Rasa and Studier|Play f3 to open the f-file.
+Caro-Kann Defense: Mieses Gambit|w|=Jacques Mieses|Develop the bishop to e3 and give the centre pawn.
+Caro-Kann Defense: Alekhine Gambit|w|=Alexander Alekhine|Let the knight be taken and develop with speed.
+French Defense: Advance Variation, Milner-Barry Gambit|w|=Stuart Milner-Barry|Give the d4 pawn for strong pressure on the king.
+French Defense: Alapin Gambit|w|=Semyon Alapin|Bishop to e3: a pawn for open lines.
+French Defense: Diemer-Duhm Gambit|w|=Emil Josef Diemer and Andreas Duhm|Play c4 and give the e-pawn.
+French Defense: Alekhine-Chatard Attack|w|=Alexander Alekhine and Eugène Chatard|Push h4 and open the h-file.
+French Defense: Morphy Gambit|w|=Paul Morphy|Develop the knight to h3 and offer a pawn.
+Sicilian Defense: Smith-Morra Gambit|w|Marc Esserman|A pawn for open c- and d-files and fast pieces.|e4 c5 d4 cxd4 c3 dxc3 Nxc3
+Sicilian Defense: Wing Gambit|w|Frank Marshall|Offer the b-pawn to own the centre.
+Sicilian Defense: Halasz Gambit|w|=Tibor Halász|Push f4 and leave the d4 pawn to Black.
+Sicilian Defense: Morphy Gambit|w|=Paul Morphy|Do not hurry to take back on d4.
+Blackmar-Diemer Gambit|w|=Armand Blackmar and Emil Josef Diemer|A pawn for open lines and a fast attack.|d4 d5 e4 dxe4 Nc3 Nf6 f3
+Blackmar-Diemer Gambit Accepted: Ryder Gambit|w|=Ryder|Take back with the queen and give a second pawn.
+Queen's Gambit|w|Garry Kasparov|Offer the c-pawn to win the centre. The most trusted gambit there is.
+Slav Defense: Geller Gambit|w|=Efim Geller|Push e4 and accept being a pawn down.
+Semi-Slav Defense: Marshall Gambit|w|=Frank Marshall|Give a pawn for strong dark squares.
+Dutch Defense: Staunton Gambit|w|=Howard Staunton|Hit the Dutch at once with e4.
+Dutch Defense: Krejcik Gambit|w|=Josef Krejcik|Play g4 on move two to rip open the kingside.
+Dutch Defense: Bellon Gambit|w|=Juan Manuel Bellón|Push e4 to open the b1-h7 diagonal.
+Zukertort Opening: Tennison Gambit|w|=Otto Tennison|Leave the e-pawn and jump to g5.|e4 d5 Nf3 dxe4 Ng5
+Zukertort Opening: Lisitsyn Gambit|w|=Georgy Lisitsyn|Play e4 against the Dutch and jump to g5.|Nf3 f5 e4 fxe4 Ng5
+Réti Opening: Réti Gambit|w|=Richard Réti|Attack d5 from the side and let Black take on c4.|Nf3 d5 c4 dxc4 e3
+Polish Opening: Tartakower Gambit|w|=Savielly Tartakower|Trade the b-pawn for a strong centre.
+Benoni Defense: Benoni-Staunton Gambit|w|=Howard Staunton|Black pushed f5. White offers the e-pawn to open lines.
+[bg]
+Bishop's Opening: Thorold Gambit|b|=Edmund Thorold|Give the b-pawn, then strike with f5.
+Tarrasch Defense: Grünfeld Gambit|b|=Ernst Grünfeld|Let the c-pawn go and push d4 with speed.
+King's Gambit Declined: Falkbeer Countergambit|b|=Ernst Karl Falkbeer|Answer a gambit with a gambit: hit back with d5.
+King's Gambit Accepted: Gianutio Countergambit|b|=Orazio Gianutio|Answer with f5 and fight for the centre.
+King's Gambit Accepted: Abbazia Defense|b|=The 1912 tournament in Abbazia|Strike with d5 and give the pawn back in time.
+Italian Game: Rousseau Gambit|b|=Eugène Rousseau|Push f5 against the Italian bishop.
+Italian Game: Blackburne-Kostić Gambit|b|=Joseph Henry Blackburne and Borislav Kostić|Leave e5 as bait. The queen on g5 hits two things.
+Italian Game: Two Knights Defense, Traxler Counterattack|b|=Karel Traxler|Ignore the attack on f7 and attack f2 yourself.
+Italian Game: Two Knights Defense, Fritz Variation|b|=Alexander Fritz|Jump to d4 instead of taking the pawn back.
+Italian Game: Two Knights Defense, Ulvestad Variation|b|=Olaf Ulvestad|Hit the bishop with b5.
+Bishop's Opening: Calabrese Countergambit|b|=Gioachino Greco, "the Calabrian"|Push f5 on move two and open the f-file.
+Latvian Gambit|b|=Latvian players such as Kārlis Bētiņš|Play f5 and dare White to take on e5.
+Elephant Gambit: Paulsen Countergambit|b|=Louis Paulsen|Push the e-pawn to cramp White's pieces.
+Petrov's Defense: Stafford Gambit|b|Eric Rosen|A pawn for many tricks against f2 and the king.|e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6
+Philidor Defense: Philidor Countergambit|b|=François-André Philidor|Play f5 and fight for e4.
+Ponziani Opening: Ponziani Countergambit|b|=Domenico Lorenzo Ponziani|Meet c3 with f5 while White is slow.
+Ruy Lopez: Marshall Attack|b|Levon Aronian|A pawn for a dangerous attack on the white king.
+Ruy Lopez: Schliemann Defense|b|Teimour Radjabov|Push f5 on move three against the Spanish.
+Ruy Lopez: Brentano Gambit|b|=Franz Brentano|Push g5 to disturb the knight.
+Scandinavian Defense: Icelandic-Palme Gambit|b|=Icelandic players and Rudolf Palme|Give a pawn for quick development.
+Scandinavian Defense: Blackburne Gambit|b|=Joseph Henry Blackburne|Offer the c-pawn to develop the knight with tempo.
+Sicilian Defense: Nimzowitsch Variation|b|=Aron Nimzowitsch|Provoke e5 with an early knight.
+Queen's Gambit Declined: Albin Countergambit|b|Alexander Morozevich|Push d4 and make it hard for White to develop.|d4 d5 c4 e5 dxe5 d4
+Queen's Gambit Declined: Baltic Defense|b|Paul Keres|Bring out the light bishop before playing e6.
+Queen's Gambit Declined: Marshall Defense|b|=Frank Marshall|Put the knight on f6 at once.
+Tarrasch Defense: Schara Gambit|b|=Anton Schara|Take on d4 and give a pawn for activity.
+Slav Defense: Winawer Countergambit|b|=Szymon Winawer|Hit the centre with e5 on move three.
+Englund Gambit|b|=Fritz Englund|Play e5 against d4 and set early traps.
+Englund Gambit: Soller Gambit|b|=Karl Soller|Play f6 and develop fast if White takes.
+Englund Gambit: Hartlaub-Charlick Gambit|b|=Carl Hartlaub and Henry Charlick|Offer the d-pawn for open lines.
+Indian Defense: Budapest Gambit|b|Milan Vidmar|Jump to g4 and win the pawn back with active pieces.|d4 Nf6 c4 e5 dxe5 Ng4
+Indian Defense: Budapest Gambit, Fajarowicz Variation|b|=Sammi Fajarowicz|The knight goes to e4 and sets tricks.|d4 Nf6 c4 e5 dxe5 Ne4
+Benko Gambit|b|=Pal Benko|Give the b-pawn for long pressure on the queenside.
+Benko Gambit Accepted: Fully Accepted Variation|b|Pal Benko|White took both pawns. The rooks get the a- and b-files.
+Blumenfeld Countergambit|b|=Benjamin Blumenfeld|Give the b-pawn to win a strong centre.
+Bird Opening: From's Gambit|b|=Martin Severin From|Meet f4 with e5 and aim at the king.
+Bird Opening: From's Gambit, Lasker Variation|b|=Emanuel Lasker|Push g5 to chase the knight.
+English Opening: Jaenisch Gambit|b|=Carl Jaenisch|Offer the b-pawn on move one.
+English Defense: Hartlaub Gambit Accepted|b|=Carl Hartlaub|Give a pawn for the long diagonal.
+Semi-Slav Defense: Noteboom Variation|b|=Daniël Noteboom|Hold the c-pawn and get two passed pawns.
+[at]
+Italian Game: Bird's Attack|w|=Henry Bird|Push b4 in the quiet Italian and chase the bishop.
+Italian Game: Classical Variation, Greco Gambit, Traditional Line|w|Gioachino Greco|Open the centre with c3 and d4.
+King's Pawn Game: Wayward Queen Attack|w|Hikaru Nakamura|The queen comes out on move two. A test of nerves.
+Bongcloud Attack|w|Hikaru Nakamura|King to e2! A joke opening that top players have used online.
+Ruy Lopez: Morphy Defense, Wormald Attack|w|=Robert Wormald|Put the queen on e2 to guard e4.
+Ruy Lopez: Closed, Worrall Attack|w|=Thomas Worrall|The queen supports e4 so the rook can go to d1.
+Petrov's Defense: Classical Attack|w|Vishy Anand|Play d4 and enjoy a small lead in development.
+Petrov's Defense: Nimzowitsch Attack|w|=Aron Nimzowitsch|Take on c3 with the d-pawn and castle long.
+Petrov's Defense: Kaufmann Attack|w|=Arthur Kaufmann|Push c4 to attack Black's centre.
+Petrov's Defense: Paulsen Attack|w|=Louis Paulsen|The knight goes to c4 instead of f3.
+Scotch Game: Blumenfeld Attack|w|=Benjamin Blumenfeld|Jump to b5 and aim at c7.
+Scotch Game: Horwitz Attack|w|=Bernhard Horwitz|Jump to b5 against the queen on h4.
+Caro-Kann Defense: Panov Attack|w|=Vasily Panov|Trade on d5 and play c4 for an active game.
+Caro-Kann Defense: Two Knights Attack|w|Bobby Fischer|Both knights come out before the d-pawn.
+Caro-Kann Defense: Advance Variation, Short Variation|w|=Nigel Short|Gain space, then develop calmly.
+Caro-Kann Defense: Advance Variation, Tal Variation|w|=Mikhail Tal|Push h4 to bother the bishop on f5.
+Caro-Kann Defense: Maróczy Variation|w|=Géza Maróczy|Hold the centre with f3. Also called the Fantasy Variation.
+Pirc Defense: Austrian Attack|w|Bobby Fischer|Three pawns in the centre roll forward.
+Pirc Defense: 150 Attack|w|Michael Adams|Queen to d2, trade bishops, attack the king.
+French Defense: Steinitz Attack|w|=Wilhelm Steinitz|Push e5 on move two.
+French Defense: Horwitz Attack|w|=Bernhard Horwitz|Push b3 and put the bishop on the long diagonal.
+French Defense: Réti-Spielmann Attack|w|=Richard Réti and Rudolf Spielmann|Play g3 and put the bishop on the long diagonal.
+King's Indian Attack|w|Bobby Fischer|One setup against almost anything: knight f3, g3, bishop g2, castle.|Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5 e4
+Sicilian Defense: Grand Prix Attack|w|Mark Hebden|Push f4 and swing the queen to h4.
+Sicilian Defense: Nyezhmetdinov-Rossolimo Attack|w|=Rashid Nezhmetdinov and Nicolas Rossolimo|Bishop to b5: trade and damage the pawns.
+Sicilian Defense: Moscow Variation|w|Magnus Carlsen|Give a check on b5 and avoid long theory.
+Sicilian Defense: Sozin Attack|w|=Veniamin Sozin|The bishop on c4 stares at f7.
+Sicilian Defense: Velimirovic Attack|w|=Dragoljub Velimirović|Castle long and throw the pawns forward.
+Sicilian Defense: Scheveningen Variation, Keres Attack|w|=Paul Keres|Push g4 before Black gets comfortable.
+Sicilian Defense: Najdorf Variation, English Attack|w|John Nunn|Bishop e3, f3, queen d2, castle long, g4.
+Sicilian Defense: Najdorf Variation, Lipnitsky Attack|w|=Isaac Lipnitsky|Bishop c4 against the Najdorf.
+Sicilian Defense: Dragon Variation, Yugoslav Attack|w|Anatoly Karpov|Castle long, trade the Dragon bishop, open the h-file.
+Sicilian Defense: Bowdler Attack|w|=Thomas Bowdler|Bishop to c4 on move two.
+Sicilian Defense: McDonnell Attack|w|=Alexander McDonnell|Push f4 on move two.
+Sicilian Defense: Richter-Rauzer Variation|w|=Kurt Richter and Vsevolod Rauzer|Bishop to g5, then castle long.
+Trompowsky Attack|w|Julian Hodgson|Bishop to g5 on move two avoids most theory.
+Torre Attack: Classical Defense|w|=Carlos Torre|Bishop to g5 and a solid centre.
+Queen's Pawn Game: Levitsky Attack|w|=Stepan Levitsky|Bishop to g5 before Black moves the knight.
+Queen's Pawn Game: Barry Attack|w|Mark Hebden|Bishop f4 and h4-h5 against the kingside bishop.
+Queen's Pawn Game: Stonewall Attack|w|Harry Nelson Pillsbury|A wall of pawns, a knight on e5 and an attack on h7.|d4 d5 e3 Nf6 Bd3 c5 c3 Nc6 f4
+Queen's Gambit Declined: Harrwitz Attack|w|=Daniel Harrwitz|Bishop to f4, simple and strong.
+Queen's Gambit Declined: Pillsbury Attack|w|=Harry Nelson Pillsbury|A knight on e5 leads the attack.
+Indian Defense: Seirawan Attack|w|=Yasser Seirawan|Pin the knight on move three.
+King's Indian Defense: Four Pawns Attack|w|Alexander Alekhine|Four pawns side by side push Black back.
+King's Indian Defense: Orthodox Variation, Bayonet Attack|w|Vladimir Kramnik|Push b4 and open the queenside first.
+Benoni Defense: Taimanov Variation|w|=Mark Taimanov|Check on b5, then push e5.
+Dutch Defense: Korchnoi Attack|w|=Viktor Korchnoi|Play h3 and g4 against the Dutch.
+Alekhine Defense: Two Pawns Attack|w|=Emanuel Lasker|Two pawn moves push the knight around. Also called the Lasker Attack.
+Grob Opening|w|=Henri Grob|Push g4 on move one and surprise everyone.
+Nimzo-Larsen Attack|w|Bent Larsen|Play b3 and attack from the long diagonal.
+Tarrasch Defense: Rubinstein System|w|=Akiba Rubinstein|Aim the bishop on g2 at the d5 pawn.
+[wo]
+Ruy Lopez|w|=Ruy López de Segura|Pressure the knight that guards e5.
+Ruy Lopez: Exchange Variation|w|Bobby Fischer|Damage Black's pawns and play for the endgame.
+Italian Game: Giuoco Piano|w|Magnus Carlsen|Calm moves, solid centre, plan with c3 and d3.
+Italian Game: Giuoco Pianissimo|w|Anish Giri|The quietest Italian: build slowly.
+Scotch Game|w|Garry Kasparov|Open the centre on move three.
+Scotch Game: Mieses Variation|w|=Jacques Mieses|Trade knights and push e5.
+Ponziani Opening|w|=Domenico Lorenzo Ponziani|Prepare d4 with c3.
+Vienna Game|w|Wilhelm Steinitz|Knight first, then maybe f4.
+Four Knights Game: Glek System|w|=Igor Glek|Bishop to g2 in a symmetrical position.
+French Defense: Tarrasch Variation|w|=Siegbert Tarrasch|Knight to d2 avoids the pin.
+Sicilian Defense: Alapin Variation|w|Evgeny Sveshnikov|Prepare d4 with c3.
+Sicilian Defense: Closed|w|Boris Spassky|Keep the centre closed and attack the king.
+Catalan Opening|w|Vladimir Kramnik|The bishop on g2 presses for the whole game.
+Queen's Pawn Game: London System|w|Gata Kamsky|Bishop to f4, solid pawns, easy to learn.
+Queen's Pawn Game: Colle System|w|=Edgard Colle|Build with e3 and c3, then push e4.
+Rapport-Jobava System|w|=Richárd Rapport and Baadur Jobava|London bishop with an active knight on c3.
+Richter-Veresov Attack|w|=Kurt Richter and Gavriil Veresov|Knight c3 and bishop g5 for quick play.
+English Opening|w|Mikhail Botvinnik|Control d5 from the side.
+English Opening: Mikenas-Carls Variation|w|=Vladas Mikėnas and Carl Carls|Push e4 in the English.
+Réti Opening|w|=Richard Réti|Let Black build a centre, then attack it.
+Bird Opening|w|=Henry Bird|Push f4 and control e5.
+Polish Opening|w|=Polish players; Alexey Sokolsky wrote the book on it|Push b4 and use the long diagonal.
+Van Geet Opening|w|=Dick van Geet|Knight to c3 on move one.
+Zukertort Opening|w|=Johannes Zukertort|Knight to f3, keep every option open.
+Anderssen's Opening|w|=Adolf Anderssen|The small move a3. He used it against Morphy.
+Ware Opening|w|=Preston Ware|Push a4 on move one.
+Mieses Opening|w|=Jacques Mieses|The small step d3.
+Barnes Opening|w|=Thomas Wilson Barnes|The odd move f3. Good to know, not to copy.
+Clemenz Opening|w|=Hermann Clemenz|The quiet h3.
+Amar Opening|w|=Charles Amar|Knight to h3. Rare and strange.
+Kádas Opening|w|=Gábor Kádas|Push h4 on move one.
+Nimzo-Indian Defense: Classical Variation|w|José Raúl Capablanca|The queen on c2 keeps the pawns healthy.
+Nimzo-Indian Defense: Leningrad Variation|w|Boris Spassky|Bishop to g5 against the Nimzo.
+Nimzo-Indian Defense: Sämisch Variation|w|=Friedrich Sämisch|Ask the bishop at once and build a big centre.
+Queen's Indian Defense: Petrosian Variation|w|=Tigran Petrosian|The small a3 stops the pin.
+King's Indian Defense: Sämisch Variation|w|=Friedrich Sämisch|Hold e4 with f3 and attack on the kingside.
+King's Indian Defense: Averbakh Variation|w|=Yuri Averbakh|Bishops to e2 and g5 slow Black down.
+[bd]
+Caro-Kann Defense|b|Anatoly Karpov|Support d5 with c6. Solid and safe.
+Caro-Kann Defense: Classical Variation|b|José Raúl Capablanca|The bishop comes out to f5 before e6.
+Caro-Kann Defense: Bronstein-Larsen Variation|b|=David Bronstein and Bent Larsen|Take back with the g-pawn and open the g-file.
+Caro-Kann Defense: Tartakower Variation|b|=Savielly Tartakower|Take back with the e-pawn for easy development.
+French Defense|b|Viktor Korchnoi|Meet e4 with e6 and hit back with d5.
+French Defense: Winawer Variation|b|=Szymon Winawer|Pin the knight and create weak pawns.
+French Defense: McCutcheon Variation|b|=John Lindsay McCutcheon|Answer the pin with a pin.
+French Defense: Rubinstein Variation|b|=Akiba Rubinstein|Trade on e4 and develop simply.
+Sicilian Defense: Najdorf Variation|b|Bobby Fischer|The small move a6 prepares e5 and b5.
+Sicilian Defense: Najdorf Variation, Poisoned Pawn Variation|b|Bobby Fischer|The queen grabs b2 and survives.
+Sicilian Defense: Dragon Variation|b|Gawain Jones|The bishop on g7 breathes fire along the diagonal.
+Sicilian Defense: Accelerated Dragon|b|Bent Larsen|Get the bishop to g7 before White is ready.
+Sicilian Defense: Lasker-Pelikan Variation, Sveshnikov Variation|b|=Evgeny Sveshnikov|Accept a weak pawn on d6 for active pieces.
+Sicilian Defense: Scheveningen Variation|b|Garry Kasparov|Pawns on d6 and e6: flexible and tough.
+Sicilian Defense: Taimanov Variation|b|=Mark Taimanov|Flexible: the bishop can go to b4 or c5.
+Sicilian Defense: Kan Variation|b|=Ilya Kan|The early a6 keeps all options.
+Sicilian Defense: O'Kelly Variation|b|=Albéric O'Kelly de Galway|Play a6 on move two and set a trap.
+Ruy Lopez: Berlin Defense|b|Vladimir Kramnik|The "Berlin Wall". It stopped Kasparov in 2000.
+Ruy Lopez: Closed, Chigorin Defense|b|=Mikhail Chigorin|Move the knight to a5 and push c5.
+Ruy Lopez: Closed, Breyer Defense|b|=Gyula Breyer|Bring the knight back to b8 to put it on d7.
+Ruy Lopez: Open|b|Viktor Korchnoi|Take on e4 and play actively.
+Ruy Lopez: Bird Variation|b|=Henry Bird|Jump to d4 and trade the knight.
+Ruy Lopez: Steinitz Defense|b|=Wilhelm Steinitz|Guard e5 with d6. Solid but tight.
+Petrov's Defense|b|Fabiano Caruana|Do not defend e5, attack e4 instead.
+Philidor Defense|b|=François-André Philidor|Guard e5 with a pawn.
+Philidor Defense: Hanham Variation|b|=James Moore Hanham|Knight to d7 keeps the centre together.
+King's Gambit Accepted: Fischer Defense|b|=Bobby Fischer|Play d6 first, so White's knight cannot use e5.
+King's Gambit Accepted: Cunningham Defense|b|=Alexander Cunningham|Bishop to e7 with a check on h4 in mind.
+King's Gambit Accepted: Schallopp Defense|b|=Emil Schallopp|The knight goes to h5 to hold f4.
+Scandinavian Defense|b|Sergei Tiviakov|Hit e4 on move one.
+Alekhine Defense|b|=Alexander Alekhine|Invite the pawns forward, then attack them.
+Pirc Defense|b|=Vasja Pirc|Let White take the centre, then strike back.
+Modern Defense|b|Tiger Hillarp Persson|Bishop to g7 first, decide later.
+Nimzowitsch Defense|b|=Aron Nimzowitsch|Knight to c6 on move one.
+Owen Defense|b|=John Owen|Bishop to b7 on the long diagonal.
+St. George Defense|b|Tony Miles|Play a6 on move one. He beat world champion Karpov with it in 1980.|e4 a6 d4 b5
+Queen's Gambit Accepted|b|Viswanathan Anand|Take the pawn, then hit the centre with c5.
+Queen's Gambit Declined: Lasker Defense|b|=Emanuel Lasker|Knight to e4 trades pieces and frees Black.
+Queen's Gambit Declined: Tartakower Defense|b|=Savielly Tartakower|Play b6 to free the light bishop.
+Queen's Gambit Declined: Cambridge Springs Defense|b|Harry Nelson Pillsbury|The queen on a5 pins and attacks.
+Queen's Gambit Declined: Ragozin Defense|b|=Viacheslav Ragozin|Pin the knight and play for activity.
+Queen's Gambit Declined: Chigorin Defense|b|=Mikhail Chigorin|Pieces before pawns: knight to c6.
+Tarrasch Defense|b|=Siegbert Tarrasch|Accept a lonely pawn for free pieces.
+Slav Defense|b|Vasily Smyslov|Guard d5 and keep the bishop free.
+Slav Defense: Chebanenko Variation|b|=Vyacheslav Chebanenko|The small a6 waits and prepares b5.
+Semi-Slav Defense|b|Viswanathan Anand|Pawns on c6 and e6, then break out.
+Semi-Slav Defense: Botvinnik Variation|b|=Mikhail Botvinnik|One of the wildest lines in chess.
+Semi-Slav Defense: Meran Variation|b|Akiba Rubinstein|Take on c4 and gain space with b5.
+Nimzo-Indian Defense|b|=Aron Nimzowitsch|Pin the knight and fight for e4.
+Queen's Indian Defense|b|Anatoly Karpov|Bishop to b7 controls e4.
+Bogo-Indian Defense|b|=Efim Bogoljubow|A check on b4 to trade bishops.
+King's Indian Defense|b|Garry Kasparov|Let White have the centre, then attack the king.
+Grünfeld Defense|b|Maxime Vachier-Lagrave|Give White the centre and shoot at it.
+Benoni Defense: Modern Variation|b|Mikhail Tal|Pawns on opposite wings and a sharp fight.
+Dutch Defense: Leningrad Variation|b|Vladimir Malaniuk|The Dutch with a bishop on g7.
+Dutch Defense: Stonewall Variation|b|Mikhail Botvinnik|A wall of pawns and a knight on e4.
+English Defense|b|Tony Miles|Bishop to b7 against c4 and d4.
+[tr]
+~The Opera Game attack|w|Paul Morphy|Every piece joins in, then the queen is given for mate. Paris, 1858.|e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#
+~The Immortal Game|w|Adolf Anderssen|He gives both rooks, a bishop and the queen, and still mates. London, 1851.|e4 e5 f4 exf4 Bc4 Qh4+ Kf1 b5 Bxb5 Nf6 Nf3 Qh6 d3 Nh5 Nh4 Qg5 Nf5 c6 g4 Nf6 Rg1 cxb5 h4 Qg6 h5 Qg5 Qf3 Ng8 Bxf4 Qf6 Nc3 Bc5 Nd5 Qxb2 Bd6 Bxg1 e5 Qxa1+ Ke2 Na6 Nxg7+ Kd8 Qf6+ Nxf6 Be7#
+~Légal's mate|w|=François Antoine de Legall de Kermeur|Leave the queen hanging and mate with three small pieces.|e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#
+~Réti's double check|w|Richard Réti|Give the queen on d8, then a double check mates. Played against Tartakower, 1910.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Qd3 e5 dxe5 Qa5+ Bd2 Qxe5 O-O-O Nxe4 Qd8+ Kxd8 Bg5+ Kc7 Bd8#
+~Stafford Gambit mate|b|Eric Rosen|If White pins the knight too early, the queen can be given for mate.|e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Bg5 Nxe4 Bxd8 Bxf2+ Ke2 Bg4#
+~Blackburne Shilling mate|b|=Joseph Henry Blackburne|If White grabs e5, the queen and knight mate.|e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#
+~Englund Gambit trap|b|=Fritz Englund|The queen steals b2 and the bishop pin wins.|d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Qxc3 Qc1#
+~Fishing Pole Trap|b|Brian Wall|Offer the knight on g4 as bait and open the h-file.|e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5 hxg4 hxg4 Ne1 Qh4 f3 g3
+Queen's Gambit Declined: Albin Countergambit, Lasker Trap|b|=Emanuel Lasker|A pawn marches to f2 and becomes a knight.
+Ruy Lopez: Noah's Ark Trap|b|José Raúl Capablanca|Lock up the bishop on b3 with pawns.
+Ruy Lopez: Berlin Defense, Anti-Berlin Variation, Mortimer Trap|b|=James Mortimer|Lose a pawn on purpose, then fork with the queen.
+Ruy Lopez: Open, Tarrasch Trap|w|=Siegbert Tarrasch|A pin wins a piece in the Open Spanish.
+Bogo-Indian Defense: Monticelli Trap|w|=Mario Monticelli|A discovered attack wins the exchange.
+Petrov's Defense: Classical Attack, Marshall Trap|b|=Frank Marshall|A bishop check on h2 wins the queen on d1.
+Vienna Game: Vienna Gambit, Wurzburger Trap|w|=Max Wurzburger|Black goes for the rook and loses more.
+Sicilian Defense: Magnus Smith Trap|w|=Magnus Smith|Push e5 in the Sozin and tear Black apart.
+Sicilian Defense: Smith-Morra Gambit Accepted, Siberian Variation, Siberian Trap|b|Boris Schipkov|Threaten the queen and mate on h2 at once.
