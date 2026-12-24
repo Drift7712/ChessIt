@@ -237,18 +237,31 @@ async function useCheat(c, sq) {
 let done = new Set(), L = { coach: '', q: '' };
 const short = o => o.name.replace(/^.*?: /, '');
 const whoText = o => `${o.named ? 'Named after' : 'Played by'} ${o.who}`;
+// Search that forgives small typing mistakes ("ailien" finds Alien).
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function typos(a, b) { // how many letters differ
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const n = [i]; for (let k = 1; k <= b.length; k++) n[k] = Math.min(row[k] + 1, n[k - 1] + 1, row[k - 1] + (a[i - 1] !== b[k - 1])); row = n; }
+  return row[b.length];
+}
+function findLessons(q, group) {
+  const pool = OPENINGS.filter(o => !group || o.group === group), words = plain(q).split(/\s+/).filter(Boolean), text = o => plain(o.name + ' ' + o.who);
+  const exact = pool.filter(o => words.every(w => text(o).includes(w)));
+  if (exact.length || !words.length) return exact;
+  return pool.filter(o => { const t = text(o), list = t.split(/[^a-z0-9]+/); return words.every(w => t.includes(w) || (w.length > 3 && list.some(x => x.length > 3 && typos(w, x) <= (w.length > 6 ? 2 : 1)))); });
+}
 function learn() {
   const id = seq;
   view.innerHTML = `${head('Learn')}<div id="ln"></div>`;
   const draw = () => {
-    const c = coachById(L.coach), q = L.q.toLowerCase(), n = done.size;
-    const hit = OPENINGS.filter(o => (!c || o.group === c.group) && (!q || (o.name + ' ' + o.who).toLowerCase().includes(q)));
+    const c = coachById(L.coach), n = done.size, star = OPENINGS.find(o => o.name.endsWith('Alien Gambit'));
     $('#ln').innerHTML = `<p style="margin-bottom:6px">${n} of ${OPENINGS.length} lessons learned</p><div class="bar"><i style="width:${n / OPENINGS.length * 100}%"></i></div>
+    <button class="star" data-l="${star.id}">${portrait({ set: 'aliens', piece: 'N' })}<b>Alien Gambit</b><span>${esc(whoText(star))}. ${esc(star.idea)}</span></button>
     <div class="coaches">${COACHES.map(x => { const all = OPENINGS.filter(o => o.group === x.group); return `<button class="coach" data-c="${x.id}" aria-pressed="${x.id === L.coach}">${portrait(x)}<b>${x.name}</b><span>${x.topic}</span><small class="num">${all.filter(o => done.has(o.id)).length} of ${all.length}</small></button>`; }).join('')}</div>
     ${c ? `<section class="panel cp"><p>“${c.say}”</p><div class="row"><button class="btn go grow" data-play="w">Play White with ${c.name.slice(6)}</button><button class="btn grow" data-play="b">Play Black with ${c.name.slice(6)}</button></div><p class="dim">Your coach comments on every move, gives hints and lets you take moves back.</p></section>` : ''}
     <input id="l-q" type="search" placeholder="Search a gambit or a player" aria-label="Search lessons" value="${esc(L.q)}"><div id="l-list"></div>`;
-    list(hit);
-    $('#l-q').oninput = e => { L.q = e.target.value; const v = L.q.toLowerCase(); list(OPENINGS.filter(o => (!c || o.group === c.group) && (!v || (o.name + ' ' + o.who).toLowerCase().includes(v)))); };
+    list(findLessons(L.q, c?.group));
+    $('#l-q').oninput = e => { L.q = e.target.value; list(findLessons(L.q, c?.group)); };
   };
   const list = hit => { $('#l-list').innerHTML = hit.length ? `<div class="less">${hit.map(o => `<button data-l="${o.id}" class="${done.has(o.id) ? 'ok' : ''}"><b>${esc(o.name)}</b><span>${esc(whoText(o))}</span><em>${done.has(o.id) ? 'Learned' : o.side === 'w' ? 'White' : 'Black'}</em></button>`).join('')}</div>` : '<p class="dim">No lesson found. Try another name.</p>'; };
   draw();

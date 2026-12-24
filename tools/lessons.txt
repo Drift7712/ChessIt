@@ -2,6 +2,12 @@
 # With a "~" the moves are written out here, because the line is not in that list.
 # A fifth field gives a fuller line than the list has.
 [wg]
+Caro-Kann Defense: Alien Gambit|w|Witty Alien (YouTube)|Sacrifice the knight on f7 and hunt the king across the board.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3
+~Caro-Kann Defense: Alien Gambit, Bg4 trap|w|Witty Alien (YouTube)|Bg4 is a mistake. Check on e5 and win the bishop on g4.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 Bg4 Ne5+ Ke8 Nxg4
+~Caro-Kann Defense: Alien Gambit, Bf5 line|w|Witty Alien (YouTube)|Check first, then chase the bishop with your g-pawn.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 Bf5 Ne5+ Ke8 g4 Bh7 Bc4 e6 g5
+~Caro-Kann Defense: Alien Gambit, g6 line|w|Witty Alien (YouTube)|Trade the light bishops and keep the knight strong on e5.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 g6 Ne5+ Kg7 Bd3 Bf5 Bxf5 gxf5 Qd3
+~Caro-Kann Defense: Alien Gambit, e6 line|w|Witty Alien (YouTube)|Black locks in the bishop. Castle and keep the king under pressure.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 e6 Bd3 c5 dxc5 Bxc5 Ne5+ Kg8 O-O
+~Caro-Kann Defense: Alien Gambit, c5 line|w|Witty Alien (YouTube)|This is the best answer for Black. Bring out your pieces fast.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 c5 Bc4+ e6 Qe2
 King's Gambit|w|Boris Spassky|Give up the f-pawn to pull Black's pawn away and open the f-file.
 King's Gambit Accepted: Kieseritzky Gambit|w|=Lionel Kieseritzky|The knight jumps to e5 and eyes f7 at once.
 King's Gambit Accepted: Bishop's Gambit|w|Bobby Fischer|Bring the bishop first and do not fear the queen check on h4.
@@ -47,7 +53,6 @@ Petrov's Defense: Cochrane Gambit|w|=John Cochrane|A knight for two pawns and an
 Philidor Defense: Morphy Gambit|w|=Paul Morphy|Develop the bishop first, take the pawn back later.
 Alekhine Defense: Krejcik Variation|w|=Josef Krejcik|Let Black take on e4, then sacrifice on f7.|e4 Nf6 Bc4 Nxe4 Bxf7+
 Alekhine Defense: Spielmann Gambit|w|=Rudolf Spielmann|Push e6 to break Black's pawns apart.
-Caro-Kann Defense: Alien Gambit|w|Witty Alien (YouTube)|Sacrifice the knight on f7 and hunt the king across the board.|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3
 Caro-Kann Defense: von Hennig Gambit|w|=Heinrich von Hennig|Put the bishop on c4 and offer the e4 pawn.
 Caro-Kann Defense: Rasa-Studier Gambit|w|=Rasa and Studier|Play f3 to open the f-file.
 Caro-Kann Defense: Mieses Gambit|w|=Jacques Mieses|Develop the bishop to e3 and give the centre pawn.

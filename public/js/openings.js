@@ -1,6 +1,12 @@
 // Made by tools/build-lessons.mjs. Opening names and moves: Lichess openings list (CC0).
 // key = how many half-moves belong to the opening; the rest is a good way to go on.
 export const OPENINGS = [
+["caro-kann-defense-alien-gambit","wg","Caro-Kann Defense: Alien Gambit","w","Witty Alien (YouTube)",0,"Sacrifice the knight on f7 and hunt the king across the board.","B15",13,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3"],
+["caro-kann-defense-alien-gambit-bg4-trap","wg","Caro-Kann Defense: Alien Gambit, Bg4 trap","w","Witty Alien (YouTube)",0,"Bg4 is a mistake. Check on e5 and win the bishop on g4.","",17,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3 c8g4 f3e5 f7e8 e5g4"],
+["caro-kann-defense-alien-gambit-bf5-line","wg","Caro-Kann Defense: Alien Gambit, Bf5 line","w","Witty Alien (YouTube)",0,"Check first, then chase the bishop with your g-pawn.","",21,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3 c8f5 f3e5 f7e8 g2g4 f5h7 f1c4 e7e6 g4g5"],
+["caro-kann-defense-alien-gambit-g6-line","wg","Caro-Kann Defense: Alien Gambit, g6 line","w","Witty Alien (YouTube)",0,"Trade the light bishops and keep the knight strong on e5.","",21,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3 g7g6 f3e5 f7g7 f1d3 c8f5 d3f5 g6f5 d1d3"],
+["caro-kann-defense-alien-gambit-e6-line","wg","Caro-Kann Defense: Alien Gambit, e6 line","w","Witty Alien (YouTube)",0,"Black locks in the bishop. Castle and keep the king under pressure.","",21,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3 e7e6 f1d3 c6c5 d4c5 f8c5 f3e5 f7g8 e1g1"],
+["caro-kann-defense-alien-gambit-c5-line","wg","Caro-Kann Defense: Alien Gambit, c5 line","w","Witty Alien (YouTube)",0,"This is the best answer for Black. Bring out your pieces fast.","",17,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3 c6c5 f1c4 e7e6 d1e2"],
 ["kings-gambit","wg","King's Gambit","w","Boris Spassky",0,"Give up the f-pawn to pull Black's pawn away and open the f-file.","C30",3,"e2e4 e7e5 f2f4 e5f4 f1c4 g8f6 b1c3 c7c6 d2d4 d7d5 e4d5"],
 ["kings-gambit-accepted-kieseritzky-gambit","wg","King's Gambit Accepted: Kieseritzky Gambit","w","Lionel Kieseritzky",1,"The knight jumps to e5 and eyes f7 at once.","C39",9,"e2e4 e7e5 f2f4 e5f4 g1f3 g7g5 h2h4 g5g4 f3e5 d8e7 d2d4"],
 ["kings-gambit-accepted-bishops-gambit","wg","King's Gambit Accepted: Bishop's Gambit","w","Bobby Fischer",0,"Bring the bishop first and do not fear the queen check on h4.","C33",5,"e2e4 e7e5 f2f4 e5f4 f1c4 d7d5 c4d5 d8h4 e1f1 g8f6 b1c3"],
@@ -46,7 +52,6 @@ export const OPENINGS = [
 ["philidor-defense-morphy-gambit","wg","Philidor Defense: Morphy Gambit","w","Paul Morphy",1,"Develop the bishop first, take the pawn back later.","C41",7,"e2e4 e7e5 g1f3 d7d6 d2d4 e5d4 f1c4 g8f6 f3d4 f6e4 d1e2"],
 ["alekhine-defense-krejcik-variation","wg","Alekhine Defense: Krejcik Variation","w","Josef Krejcik",1,"Let Black take on e4, then sacrifice on f7.","B02",5,"e2e4 g8f6 f1c4 f6e4 c4f7 e8f7 d1h5 f7g8 h5d5 e7e6 d5e4"],
 ["alekhine-defense-spielmann-gambit","wg","Alekhine Defense: Spielmann Gambit","w","Rudolf Spielmann",1,"Push e6 to break Black's pawns apart.","B02",7,"e2e4 g8f6 b1c3 d7d5 e4e5 f6d7 e5e6 f7e6 d2d4 c7c5 d4c5"],
-["caro-kann-defense-alien-gambit","wg","Caro-Kann Defense: Alien Gambit","w","Witty Alien (YouTube)",0,"Sacrifice the knight on f7 and hunt the king across the board.","B15",13,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g5 h7h6 g5f7 e8f7 g1f3"],
 ["caro-kann-defense-von-hennig-gambit","wg","Caro-Kann Defense: von Hennig Gambit","w","Heinrich von Hennig",1,"Put the bishop on c4 and offer the e4 pawn.","B15",7,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 f1c4 g8f6 f2f3 e4f3 g1f3"],
 ["caro-kann-defense-rasa-studier-gambit","wg","Caro-Kann Defense: Rasa-Studier Gambit","w","Rasa and Studier",1,"Play f3 to open the f-file.","B15",7,"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 f2f3 e4f3 g1f3 c8f5 f3h4"],
 ["caro-kann-defense-mieses-gambit","wg","Caro-Kann Defense: Mieses Gambit","w","Jacques Mieses",1,"Develop the bishop to e3 and give the centre pawn.","B12",5,"e2e4 c7c6 d2d4 d7d5 c1e3 d5e4 g1e2 c8f5 e2g3 e7e6 g3f5"],

@@ -1,6 +1,6 @@
 # ChessIt
 
-Chess website and app: 35 bots (100 to 3500 ELO), 6 coaches with 274 lessons on gambits, attacks and defences, online games, private matches with a code, a board editor, 60 board styles, 61 piece styles, and two tournaments a day.
+Chess website and app: 35 bots (100 to 3500 ELO), 6 coaches with 279 lessons on gambits, attacks and defences, online games, private matches with a code, a board editor, 60 board styles, 61 piece styles, and two tournaments a day.
 
 ## Start it on a computer
 
