@@ -1,0 +1,127 @@
+// The board on screen: draws a position, handles taps, drags and arrow keys.
+import { pieceImage } from './pieces.js';
+import { boardById, boardVars, texture, textureSize } from './boards.js';
+import { startFx } from './fx.js';
+
+const F = 'abcdefgh';
+const parse = fen => { const m = {}; fen.split(' ')[0].split('/').forEach((row, i) => { let f = 0; for (const c of row) { if (+c) f += +c; else m[F[f++] + (8 - i)] = c; } }); return m; };
+const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+export const pieceName = c => (c === c.toUpperCase() ? 'white ' : 'black ') + NAME[c.toLowerCase()];
+
+export class Board {
+  // on: { move(from,to,promo), pick(square), drop(from,to) }
+  constructor(el, on = {}) {
+    this.el = el; this.on = on; this.map = {}; this.els = new Map(); this.sel = null; this.s = { legal: [], flip: false }; this.cur = 'e2';
+    el.classList.add('bd');
+    el.innerHTML = `<div class="sq" aria-hidden="true">${'<i></i>'.repeat(64)}</div><div class="tx"></div><div class="hl"></div><div class="co" aria-hidden="true"></div><div class="pc"></div><svg class="ar" viewBox="0 0 80 80"></svg><canvas class="fx"></canvas><div class="pr" hidden></div>`;
+    [this.hl, this.co, this.pc, this.ar, this.fx, this.pr] = ['.hl', '.co', '.pc', '.ar', '.fx', '.pr'].map(q => el.querySelector(q));
+    el.tabIndex = 0; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'Chess board. Arrow keys move, Enter picks a square.');
+    el.addEventListener('pointerdown', e => this.down(e)); el.addEventListener('pointermove', e => this.drag(e));
+    el.addEventListener('pointerup', e => this.up(e)); el.addEventListener('pointercancel', () => this.cancel());
+    el.addEventListener('keydown', e => this.key(e)); el.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  xy(sq) { let x = F.indexOf(sq[0]), y = 8 - sq[1]; return this.s.flip ? [7 - x, 7 - y] : [x, y]; }
+  at(e) { const r = this.el.getBoundingClientRect(); let x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); if (x < 0 || y < 0 || x > 7 || y > 7) return null; if (this.s.flip) { x = 7 - x; y = 7 - y; } return F[x] + (8 - y); }
+
+  style(board, pieces, motion) {
+    const b = boardById(board), k = [board, pieces, motion].join();
+    if (k === this.sk) return; this.sk = k; this.pieces = pieces; this.motion = motion;
+    this.el.style.cssText = boardVars(b);
+    const tx = this.el.querySelector('.tx'); tx.style.backgroundImage = texture(b); tx.style.backgroundSize = textureSize(b);
+    this.stop?.(); this.stop = motion && b.fx ? startFx(this.fx, b.fx) : null; this.fx.hidden = !this.stop;
+    for (const o of this.els.values()) o.el.style.backgroundImage = `url("${pieceImage(pieces, o.c, motion)}")`;
+  }
+  destroy() { this.stop?.(); }
+
+  // Show a position. Keys: fen, flip, legal, last, check, arrows, marks, shield, frozen, free, picked
+  set(s) {
+    const flipped = s.flip !== this.s.flip, moved = s.fen !== this.s.fen;
+    this.s = { legal: [], ...s };
+    if (moved || flipped) { if (!this.drg) this.sel = null; this.pr.hidden = true; this.place(parse(s.fen), flipped); this.coords(); }
+    this.marks();
+  }
+  place(map, instant) {
+    const old = this.els, next = new Map(), add = [];
+    for (const [sq, c] of Object.entries(map)) { const o = old.get(sq); if (o && o.c === c) { next.set(sq, o); old.delete(sq); } else add.push([sq, c]); }
+    for (const [sq, c] of add) {
+      let best = null, bd = 99; // slide the nearest leftover piece of the same kind
+      for (const [q, o] of old) if (o.c === c) { const d = Math.abs(q.charCodeAt(0) - sq.charCodeAt(0)) + Math.abs(q[1] - sq[1]); if (d < bd) { bd = d; best = q; } }
+      if (best) { next.set(sq, old.get(best)); old.delete(best); continue; }
+      const el = document.createElement('b'); el.style.backgroundImage = `url("${pieceImage(this.pieces, c, this.motion)}")`;
+      this.pc.append(el); next.set(sq, { el, c });
+    }
+    for (const o of old.values()) o.el.remove();
+    this.els = next; this.map = map;
+    this.pc.classList.toggle('now', instant || !!this.noAnim); this.noAnim = false;
+    for (const [sq, o] of next) this.put(o.el, sq);
+  }
+  put(el, sq) { const [x, y] = this.xy(sq); el.style.transform = `translate(${x * 100}%,${y * 100}%)`; el.style.zIndex = ''; }
+  coords() { const f = this.s.flip; this.co.innerHTML = [...F].map((c, i) => `<u style="left:${(f ? 7 - i : i) * 12.5}%" class="f ${(f ? 7 - i : i) % 2 ? 'd' : ''}">${c}</u><u style="top:${(f ? i : 7 - i) * 12.5}%" class="r ${(f ? i : 7 - i) % 2 ? 'd' : ''}">${i + 1}</u>`).join(''); }
+  targets(from) { return this.s.free ? [...F].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r)).filter(q => q !== from && !(this.map[q] && (this.map[q].toLowerCase() === 'k' || this.mine(q)))) : [...new Set(this.s.legal.filter(m => m.startsWith(from)).map(m => m.slice(2, 4)))]; }
+  mine(sq) { const c = this.map[sq]; return !!c && (c === c.toUpperCase()) === (this.s.side === 'w'); }
+  marks() {
+    const s = this.s, h = [], add = (sq, c) => { const [x, y] = this.xy(sq); h.push(`<i class="${c}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`); };
+    s.last?.forEach(q => add(q, 'la')); if (s.check) add(s.check, 'ck');
+    s.marks?.forEach(q => add(q, 'mk')); s.shield?.forEach(q => add(q, 'sh')); s.frozen?.forEach(q => add(q, 'fz')); s.picked?.forEach(q => add(q, 'se'));
+    if (this.kb) add(this.cur, 'cu');
+    if (this.sel) { add(this.sel, 'se'); if (s.legal.length || s.free) this.targets(this.sel).forEach(q => add(q, this.map[q] ? 'tk' : 'to')); }
+    this.hl.innerHTML = h.join('');
+    this.ar.innerHTML = (s.arrows || []).map((m, i) => {
+      const [a, b] = [this.xy(m.slice(0, 2)), this.xy(m.slice(2, 4))].map(p => p.map(v => v * 10 + 5)), d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d, ex = b[0] - ux * 3.4, ey = b[1] - uy * 3.4;
+      return `<g opacity="${.9 - i * .25}"><path d="M${a[0]} ${a[1]}L${ex} ${ey}" stroke-width="${1.9 - i * .35}"/><path class="h" d="M${b[0]} ${b[1]}L${ex - uy * 2.5} ${ey + ux * 2.5}L${ex + uy * 2.5} ${ey - ux * 2.5}z"/></g>`;
+    }).join('');
+  }
+  tryMove(from, to) {
+    if (this.s.free && this.targets(from).includes(to)) { this.sel = null; this.on.move(from, to, ''); return true; }
+    const ms = this.s.legal.filter(m => m.startsWith(from + to));
+    if (!ms.length) return false;
+    this.sel = null;
+    if (ms.length === 1) { this.on.move(from, to, ms[0][4] || ''); return true; }
+    const [x, y] = this.xy(to), w = this.s.side === 'w';
+    this.pr.hidden = false; this.pr.style.cssText = `left:${x * 12.5}%;${y < 4 ? 'top:0' : 'bottom:0'}`;
+    this.pr.innerHTML = ['q', 'n', 'r', 'b'].map(p => `<button data-p="${p}" aria-label="Promote to ${NAME[p]}" style='background-image:url("${pieceImage(this.pieces, w ? p.toUpperCase() : p, false)}")'></button>`).join('');
+    this.pr.onclick = e => { const p = e.target.dataset?.p; if (p) { this.pr.hidden = true; this.on.move(from, to, p); } };
+    return true;
+  }
+  tap(sq) {
+    if (this.s.pick) { this.on.pick?.(sq); return; }
+    if (this.sel && this.sel !== sq && this.tryMove(this.sel, sq)) { this.marks(); return; }
+    this.sel = this.sel !== sq && this.mine(sq) && this.s.active ? sq : null; this.marks();
+  }
+  down(e) {
+    if (e.target.closest('.pr') || e.button > 0) return;
+    this.pr.hidden = true; this.kb = false;
+    const sq = this.at(e); if (!sq) return;
+    if (this.s.pick && !(this.s.edit && this.map[sq] && this.s.hand)) { this.on.pick?.(sq); return; }
+    const can = this.s.edit ? this.map[sq] : this.s.active && this.mine(sq);
+    if (!can) { this.tap(sq); return; }
+    this.was = this.sel === sq; if (!this.s.edit) this.sel = sq; this.marks();
+    const o = this.els.get(sq); if (o) { this.drg = { sq, el: o.el, x: e.clientX, y: e.clientY, on: false }; try { this.el.setPointerCapture(e.pointerId); } catch { /* fine */ } }
+  }
+  drag(e) {
+    const d = this.drg; if (!d) return;
+    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.on = true; const r = this.el.getBoundingClientRect(), q = r.width / 8;
+    d.el.classList.add('dr'); d.el.style.zIndex = 9;
+    d.el.style.transform = `translate(${e.clientX - r.left - q / 2}px,${e.clientY - r.top - q / 2 - (e.pointerType === 'touch' ? q * .5 : 0)}px) scale(1.25)`;
+  }
+  up(e) {
+    const d = this.drg; this.drg = null; if (!d) return;
+    d.el.classList.remove('dr');
+    const sq = this.at(e);
+    if (!d.on) { if (this.s.edit) this.on.pick?.(d.sq); else if (this.was) { this.sel = null; this.marks(); } return; }
+    if (this.s.edit) { this.put(d.el, d.sq); this.on.drop?.(d.sq, sq); return; }
+    this.noAnim = true;
+    if (!sq || sq === d.sq || !this.tryMove(d.sq, sq)) { this.put(d.el, d.sq); this.noAnim = false; } else this.put(d.el, this.pr.hidden ? sq : d.sq);
+    this.marks();
+  }
+  cancel() { const d = this.drg; this.drg = null; if (d) { d.el.classList.remove('dr'); this.put(d.el, d.sq); } }
+  // The server refused a move: put every piece back.
+  reset() { this.sel = null; for (const [sq, o] of this.els) this.put(o.el, sq); this.marks(); }
+  key(e) {
+    const D = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (D) { const k = this.s.flip ? -1 : 1, x = F.indexOf(this.cur[0]) + D[0] * k, y = +this.cur[1] + D[1] * k; if (x >= 0 && x < 8 && y > 0 && y < 9) this.cur = F[x] + y; this.kb = true; this.marks(); } else if (e.key === 'Enter' || e.key === ' ') { if (e.target !== this.el) return; this.kb = true; this.tap(this.cur); } else if (e.key === 'Escape') { this.sel = null; this.marks(); } else return;
+    e.preventDefault();
+    this.el.setAttribute('aria-label', `${this.cur}, ${this.map[this.cur] ? pieceName(this.map[this.cur]) : 'empty'}${this.sel ? `. Picked ${this.sel}` : ''}`);
+  }
+}

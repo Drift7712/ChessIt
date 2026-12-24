@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCore } from '../server/core.js';
+import { openStore } from '../server/store.js';
+import { CHEATS } from '../server/cheats.js';
+import { analyse, botMove } from '../public/js/engine.js';
+import { Position, START, uci } from '../public/js/chess.js';
+
+const flush = () => new Promise(r => setTimeout(r, 5));
+function setup(t0 = Date.UTC(2026, 5, 10, 6)) {
+  const w = { t: t0 }; let k = 0;
+  w.store = openStore(':memory:');
+  w.core = createCore({
+    store: w.store, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
+    hash: async p => 'h' + p, verify: async (p, h) => h === 'h' + p, token: () => 'tok' + ++k,
+    engines: { bot: async (f, e, a) => botMove(f, e, a), analyse: async (f, o) => analyse(f, { ...o, ms: 20 }) },
+  });
+  w.conn = () => {
+    const c = { got: [], n: 0, send: m => c.got.push(m) };
+    c.call = async (t, d) => { const id = ++c.n; await w.core.handle(c, { id, t, d }); const r = c.got.findLast(m => m.re === id); if (r.err) throw new Error(r.err); return r.ok; };
+    c.g = () => c.got.findLast(m => m.t === 'game'); c.me = () => c.got.findLast(m => m.t === 'me')?.me;
+    c.move = m => c.call('move', { game: c.g().id, m });
+    c.cheat = (id, ...sq) => c.call('cheat', { game: c.g().id, id, sq });
+    return c;
+  };
+  w.user = async name => { const c = w.conn(); if (name === 'Drift') { await w.core.seedOwner('test-owner-pw'); await c.call('login', { name, pass: 'test-owner-pw' }); } else await c.call('register', { name, pass: 'password1' }); return c; };
+  w.match = async (a, b, o = {}) => { const { code } = await a.call('host', { time: '5+0', color: 'w', ...o }); await b.call('join', { code: code.toLowerCase() }); };
+  return w;
+}
+
+test('accounts', async () => {
+  const w = setup(), a = await w.user('Ann'), b = w.conn();
+  await assert.rejects(b.call('register', { name: 'ann', pass: 'password1' }), /taken/);
+  await assert.rejects(b.call('register', { name: 'DRIFT', pass: 'password1' }), /taken/);
+  await assert.rejects(b.call('login', { name: 'Ann', pass: 'nope' }), /Wrong/);
+  await assert.rejects(b.call('login', { name: 'Drift', pass: 'x' }), /Wrong/);
+  await assert.rejects(b.call('profile'), /log in/);
+  await assert.rejects(b.call('constructor'), /Unknown/);
+  const r = await b.call('login', { name: 'Ann', pass: 'password1' });
+  assert.equal(r.cheats, undefined);
+  assert.equal((await w.conn().call('resume', { token: r.token })).me.name, 'Ann');
+  await assert.rejects(a.call('deleteAccount', { pass: 'bad' }), /Wrong/);
+  await a.call('deleteAccount', { pass: 'password1' });
+  await assert.rejects(w.conn().call('login', { name: 'Ann', pass: 'password1' }), /Wrong/);
+});
+
+test('online match changes ELO and streak of both players', async () => {
+  const w = setup(), a = await w.user('Ann'), b = await w.user('Bob');
+  await a.call('queue', { time: '3+2' }); await b.call('queue', { time: '3+2' }); w.core.tick();
+  const [x, y] = a.g().you === 'w' ? [a, b] : [b, a];
+  await assert.rejects(y.move('e7e5'), /not your turn/);
+  await assert.rejects(x.move('e2e5'), /not possible/);
+  for (const [c, m] of [[x, 'f2f3'], [y, 'e7e5'], [x, 'g2g4'], [y, 'd8h4']]) await c.move(m);
+  assert.equal(y.g().over.result, 'win'); assert.equal(y.g().over.why, 'checkmate');
+  assert.equal(y.me().elo, 520); assert.equal(y.me().streak, 1); assert.equal(x.me().elo, 480); assert.equal(x.me().streak, 0);
+});
+
+test('clock and leaving', async () => {
+  const w = setup(), a = await w.user('Ann'), b = await w.user('Bob');
+  await w.match(a, b); w.t += 301e3; w.core.tick();
+  assert.equal(b.g().over.result, 'win'); assert.match(b.g().over.why, /time/);
+  await w.match(a, b, { time: 'none' }); w.core.close(b); w.t += 61e3; w.core.tick();
+  assert.equal(a.g().over.result, 'win'); assert.match(a.g().over.why, /left/);
+});
+
+test('custom boards do not count for ELO', async () => {
+  const w = setup(), a = await w.user('Ann'), b = await w.user('Bob');
+  const fen = 'rnbqkbnr/pppppppp/8/8/8/3P4/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  await a.call('saveBoard', { name: 'Extra pawn', fen }); assert.equal((await a.call('boards')).boards[0].fen, fen);
+  await assert.rejects(a.call('saveBoard', { name: 'x', fen: '8/8/8/8/8/8/8/8 w - - 0 1' }), /king/);
+  await w.match(a, b, { fen }); assert.equal(b.g().fen, fen);
+  await b.call('resign', { game: b.g().id });
+  assert.equal(a.g().over.result, 'win'); assert.equal(a.me().elo, 500); assert.equal(a.me().streak, 0);
+});
+
+test('bot game plays to an answer', async () => {
+  const w = setup(), a = await w.user('Ann');
+  await a.call('bot', { id: 1, color: 'b' });
+  for (let i = 0; i < 50 && !a.g().legal.length; i++) await flush();
+  assert.equal(a.g().moves.length, 1); assert.equal(a.g().players.w.elo, 100);
+  await a.call('resign', { game: a.g().id }); assert.ok(a.me().elo < 500);
+});
+
+test('Drift: opponent keeps ELO and streak, and never sees cheats', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
+  w.store.setUser(w.store.userByName('Bob').id, { streak: 4 });
+  await w.match(d, b);
+  await assert.rejects(b.cheat('win'), /Unknown request/);
+  await d.cheat('shield', 'e2'); await d.cheat('frz', 'e7'); await d.cheat('best'); await d.cheat('dbl');
+  await d.cheat('sq', 'e4');
+  const seen = JSON.stringify(b.got);
+  for (const word of ['cheat', 'shield', 'frozen', '"x"', 'extra', 'owner":true', 'arrows']) assert.ok(!seen.includes(word), word);
+  await d.cheat('win');
+  assert.doesNotMatch(b.g().over.why, /drift|cheat|power/i);
+  assert.equal(b.me().elo, 500); assert.equal(b.me().streak, 4); assert.equal(b.me().losses, 0);
+  assert.equal(d.me().elo, 520); assert.equal(d.me().streak, 1);
+  await w.match(d, b); await d.call('resign', { game: d.g().id });
+  assert.equal(b.me().elo, 500); assert.equal(b.me().streak, 4); assert.equal(d.me().streak, 0); assert.ok(d.me().elo < 520);
+});
+
+test('Drift: turn cheats', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
+  await w.match(d, b, { time: 'none' });
+  await d.cheat('dbl'); await d.move('e2e4'); assert.equal(d.g().turn, 'w'); await d.move('d2d4'); assert.equal(d.g().turn, 'b');
+  await d.cheat('frzp'); assert.ok(b.g().legal.every(m => !m.includes('7') || 'bg'.includes(m[0]) && m[1] === '8')); 
+  await d.cheat('puppet').catch(() => {}); await d.cheat('randm'); assert.equal(d.g().turn, 'w');
+  await d.cheat('free'); await d.move('a1h6'); assert.match(d.g().fen, /R/); assert.equal(d.g().turn, 'b');
+  await d.cheat('undo'); assert.equal(d.g().turn, 'w');
+  await d.cheat('shield', 'd4');
+  await d.cheat('steal', 'd8'); assert.equal(new Position(d.g().fen).b[7 * 16 + 3], 5);
+  await assert.rejects(d.cheat('del', 'e8'), /king/);
+  await d.cheat('leave'); assert.equal(d.g().over.result, 'none');
+});
+
+test('Drift: kick and ban', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
+  await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));
+  await w.match(d, b); await d.cheat('ban'); assert.ok(b.got.some(m => m.t === 'banned'));
+  await assert.rejects(b.call('profile'), /log in/);
+  await assert.rejects(w.conn().call('login', { name: 'Bob', pass: 'password1' }), /banned/);
+  const { banned } = await d.call('profile'); assert.equal(banned.length, 1);
+  await assert.rejects((await w.user('Eve')).call('unban', { id: banned[0].id }), /Unknown/);
+  await d.call('unban', { id: banned[0].id }); await w.conn().call('login', { name: 'Bob', pass: 'password1' });
+});
+
+test('every cheat leaves a playable game', async () => {
+  assert.ok(CHEATS.length >= 50); assert.equal(new Set(CHEATS.map(c => c.id)).size, CHEATS.length);
+  const w = setup(), d = await w.user('Drift'), log = console.error; let worked = new Set(), crash = 0;
+  console.error = e => { crash++; log(e); };
+  for (let round = 0; round < 12; round++) for (const c of CHEATS) {
+    if (c.id === 'ban' || c.id === 'auto') continue;
+    const b = w.conn(); await b.call('register', { name: `p${round}_${c.id}`, pass: 'password1' });
+    await w.match(d, b, { color: round % 2 ? 'w' : 'b' });
+    const mv = async () => { for (const x of [d, b]) { const g = x.g(); if (!g.over && g.legal.length) { await x.move(g.legal[Math.random() * g.legal.length | 0]); return; } } };
+    for (let i = 0; i < round * 5 + (round >> 1) && !d.g().over; i++) await mv();
+    for (let tries = 0; tries < 8 && !d.g().over; tries++) {
+      const pos = new Position(d.g().fen), me = d.g().you === 'w' ? 1 : -1, names = [];
+      for (const n of [].concat(c.need || [])) { const o = []; for (let i = 0; i < 128; i++) if (!(i & 0x88)) { const p = pos.b[i] * me; if ({ own: p > 0, enemy: p < 0 && p !== -6, empty: !p, any: p }[n]) o.push('abcdefgh'[i & 7] + ((i >> 4) + 1)); } names.push(o[Math.random() * o.length | 0]); }
+      try { await d.cheat(c.id, ...names); worked.add(c.id); break; } catch (e) { assert.doesNotMatch(e.message, /went wrong|undefined|not a function/, c.id); }
+    }
+    const f = d.g().fen; assert.match(f.split(' ')[0], /^[^K]*K[^K]*$/, c.id); assert.match(f.split(' ')[0], /^[^k]*k[^k]*$/, c.id);
+    assert.doesNotMatch(f.split('/')[0] + f.split('/')[7].split(' ')[0], /p/i, c.id);
+    for (let i = 0; i < 6 && !d.g().over; i++) await mv();
+    if (!d.g().over) await d.call('resign', { game: d.g().id });
+  }
+  console.error = log; assert.equal(crash, 0);
+  assert.deepEqual(CHEATS.map(c => c.id).filter(i => !worked.has(i) && i !== 'ban' && i !== 'auto'), []);
+});
+
+test('two tournaments a day, winner gets the cup', async () => {
+  const w = setup(), a = await w.user('Ann'), b = await w.user('Bob');
+  const { tours } = await a.call('tours'); assert.equal(tours.length, 2);
+  assert.equal(new Date(tours[0].start).toISOString(), '2026-06-10T12:00:00.000Z'); // 14:00 in Brussels, summer time
+  assert.equal(tours[1].start - tours[0].start, 5 * 3600e3);
+  assert.equal(w.core._.slots().filter(s => s.id.startsWith('2026-06-10')).length, 2);
+  await a.call('joinTour', { id: tours[0].id }); await b.call('joinTour', { id: tours[0].id });
+  w.t = tours[0].start + 1000; w.core.tick();
+  assert.equal(a.g().kind, 'tour'); await b.call('resign', { game: b.g().id });
+  w.core.tick(); assert.ok(a.g().over); w.t += 9000; w.core.tick(); assert.ok(!a.g().over); // paired again after a short break
+  assert.equal((await a.call('tours')).tours[0].table[0].score, 2);
+  w.t = tours[0].end + 1; w.core.tick();
+  assert.equal(a.me().cups, 1); assert.ok(a.got.some(m => m.t === 'cup' && m.won)); assert.ok(!b.got.some(m => m.t === 'cup' && m.won));
+});

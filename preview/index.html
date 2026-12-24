@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChessIt preview</title>
+<meta name="claude:search" content="A playable preview of ChessIt, a classic chess website. Sign up or log in, play 25 bots from 100 to 2500 ELO, build your own boards in an editor, and choose from 60 board styles and 61 piece styles. Dark green page with a wooden board and traditional pieces. Also known as a chess game or chess app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="public/css/app.css">
+<link rel="icon" href="public/icons/icon-64.png">
+<style>#bar{padding:7px 16px;background:#25352a;font-size:14px;text-align:center}body{display:flex;flex-direction:column}#app{flex:1;width:100%}</style>
+</head>
+<body>
+<div id="bar">Preview: accounts are saved in this browser only, and playing other people needs the server.</div>
+<div id="app"><main id="view"><p class="boot">Setting up the board…</p></main><nav id="nav" hidden></nav></div>
+<div id="offline" role="status" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="preview/demo.js"></script>
+<script type="module" src="public/js/app.js"></script>
+</body>
+</html>

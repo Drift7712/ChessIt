@@ -1,0 +1,1 @@
+{ "appId": "app.chessit.play", "appName": "ChessIt", "webDir": "public", "backgroundColor": "#0f1812", "ios": { "contentInset": "never" } }

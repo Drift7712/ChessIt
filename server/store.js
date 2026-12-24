@@ -1,0 +1,46 @@
+// Everything that must survive a restart. SQLite, built into Node.
+import { DatabaseSync } from 'node:sqlite';
+
+export function openStore(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
+  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL, pass TEXT NOT NULL, owner INTEGER DEFAULT 0, banned INTEGER DEFAULT 0,
+    elo INTEGER DEFAULT 500, peak INTEGER DEFAULT 500, streak INTEGER DEFAULT 0, best INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, losses INTEGER DEFAULT 0, draws INTEGER DEFAULT 0, cups INTEGER DEFAULT 0,
+    board TEXT DEFAULT 'classic', pieces TEXT DEFAULT 'classic', created INTEGER);
+  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, created INTEGER);
+  CREATE TABLE IF NOT EXISTS boards(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, name TEXT, fen TEXT);
+  CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, opp TEXT, oppElo INTEGER, kind TEXT, result TEXT, delta INTEGER, at INTEGER);
+  CREATE INDEX IF NOT EXISTS games_uid ON games(uid, id);
+  CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
+  CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
+  const cache = {};
+  const q = s => cache[s] ||= db.prepare(s);
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces'];
+  return {
+    user: id => q('SELECT * FROM users WHERE id=?').get(id),
+    userByName: n => q('SELECT * FROM users WHERE name=?').get(n),
+    addUser: (name, pass, owner = 0) => Number(q('INSERT INTO users(name,pass,owner,created) VALUES(?,?,?,?)').run(name, pass, owner, Date.now()).lastInsertRowid),
+    setUser(id, o) { const k = Object.keys(o); if (!k.every(x => COLS.includes(x))) throw new Error('bad column'); q(`UPDATE users SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).run(...Object.values(o), id); },
+    delUser: id => q('DELETE FROM users WHERE id=?').run(id),
+    banned: () => q('SELECT id,name FROM users WHERE banned=1 ORDER BY name').all(),
+    top: () => q('SELECT name,elo,streak,cups FROM users WHERE banned=0 AND wins+losses+draws>0 ORDER BY elo DESC LIMIT 20').all(),
+    addSession: (token, uid) => q('INSERT INTO sessions VALUES(?,?,?)').run(token, uid, Date.now()),
+    session: t => q('SELECT uid FROM sessions WHERE token=? AND created>?').get(t, Date.now() - 90 * 864e5)?.uid,
+    delSession: t => q('DELETE FROM sessions WHERE token=?').run(t),
+    delSessions: uid => q('DELETE FROM sessions WHERE uid=?').run(uid),
+    boards: uid => q('SELECT id,name,fen FROM boards WHERE uid=? ORDER BY id DESC').all(uid),
+    addBoard: (uid, name, fen) => q('INSERT INTO boards(uid,name,fen) VALUES(?,?,?)').run(uid, name, fen),
+    delBoard: (uid, id) => q('DELETE FROM boards WHERE uid=? AND id=?').run(uid, id),
+    addGame: (uid, g) => q('INSERT INTO games(uid,opp,oppElo,kind,result,delta,at) VALUES(?,?,?,?,?,?,?)').run(uid, g.opp, g.oppElo, g.kind, g.result, g.delta, Date.now()),
+    games: uid => q('SELECT opp,oppElo,kind,result,delta,at FROM games WHERE uid=? ORDER BY id DESC LIMIT 15').all(uid),
+    tour(id) { q('INSERT OR IGNORE INTO tours(id) VALUES(?)').run(id); return q('SELECT * FROM tours WHERE id=?').get(id); },
+    openTours: () => q('SELECT id FROM tours WHERE done=0').all().map(r => r.id),
+    endTour: (id, winner) => q('UPDATE tours SET done=1,winner=? WHERE id=?').run(winner, id),
+    lastTours: () => q('SELECT id,winner FROM tours WHERE done=1 ORDER BY id DESC LIMIT 6').all(),
+    joinTour: (tid, uid) => q('INSERT OR IGNORE INTO tour_players(tid,uid) VALUES(?,?)').run(tid, uid),
+    leaveTour: (tid, uid) => q('DELETE FROM tour_players WHERE tid=? AND uid=? AND games=0').run(tid, uid),
+    tourScore: (tid, uid, pts, win) => q('UPDATE tour_players SET score=score+?,wins=wins+?,games=games+1 WHERE tid=? AND uid=?').run(pts, win, tid, uid),
+    tourTable: tid => q('SELECT p.uid,p.score,p.wins,p.games,u.name,u.elo FROM tour_players p JOIN users u ON u.id=p.uid WHERE p.tid=? AND u.banned=0 ORDER BY p.score DESC,p.wins DESC,p.games ASC,u.elo ASC,p.uid').all(tid),
+    close: () => db.close(),
+  };
+}
