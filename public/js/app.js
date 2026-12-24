@@ -11,7 +11,9 @@ const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem('chessit.
 const view = $('#view'), nav = $('#nav'), dlg = $('#dlg');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: mem.get('how', 'online'), bot: null, draft: mem.get('draft', START) };
+const ONLINE = window.CHESSIT_ONLINE === true;
+const soon = text => `<section class="panel soon"><h2>Coming soon…</h2><p class="dim">${text}</p></section>`;
+const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: ONLINE ? mem.get('how', 'online') : 'bots', bot: null, draft: mem.get('draft', START) };
 let live = [], timer = 0, seq = 0; // boards on screen, and the current screen's interval
 const server = window.CHESSIT_SERVER || location.origin;
 const net = window.CHESSIT_NET || new Net(server.replace(/^http/, 'ws') + '/ws');
@@ -87,6 +89,7 @@ function play() {
   view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div id="hw"></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.tabIndex = -1; b.set({ fen: START });
   const draw = () => {
+    if (!ONLINE && S.how !== 'bots') { $('#hw').innerHTML = soon(S.how === 'online' ? 'Soon you can play against people from all over the world. Until then, try to beat all 25 bots.' : 'Soon you can play a friend with a secret code. Until then, try to beat all 25 bots.'); return; }
     $('#hw').innerHTML = S.how === 'online' ? '<section class="panel" id="on"></section>' : S.how === 'friend' ? '<section class="panel" id="pv"></section>' : '<section class="panel" id="bt"></section>';
     drawOnline(); drawPrivate(); drawBots();
   };
@@ -221,6 +224,7 @@ async function useCheat(c, sq) {
 // ---------- tournaments ----------
 async function cups() {
   const id = seq; view.innerHTML = `${head('Cups')}<div id="tb"></div>`;
+  if (!ONLINE) { $('#tb').innerHTML = soon('Two online tournaments every day, with a cup for the winner. The cups you win will show on your profile.'); return; }
   let data, skew = 0;
   const left = ms => { const m = Math.max(0, Math.ceil(ms / 1000)), h = m / 3600 | 0; return h ? `${h} h ${(m % 3600) / 60 | 0} min` : `${m / 60 | 0}:${String(m % 60).padStart(2, '0')}`; };
   const draw = () => {
@@ -248,14 +252,14 @@ function editor() {
   load(S.draft);
   view.innerHTML = `${head('Editor')}<div class="game"><div class="col"><div class="mid"><div id="bd"></div></div></div><div class="side"><div class="pal" role="group" aria-label="Pieces">${[...'KQRBNPkqrbnp'].map(c => `<button data-c="${c}" aria-label="${pieceName(c)}" style='background-image:url("${pieceImage(S.me.pieces, c, false)}")'></button>`).join('')}</div>
   <p class="dim">Pick a piece, then tap squares. Tap the same piece again to erase it. Drag to move, or drag off the board to remove.</p><div class="row"><button class="btn sm grow" data-c="x">Eraser</button><button class="btn sm grow" id="e-st">Normal start</button><button class="btn sm grow" id="e-cl">Clear</button></div>
-  ${seg('et', { w: 'White moves first', b: 'Black moves first' }, turn)}<p class="err" role="alert"></p><div class="row"><button class="btn go grow" id="e-bot">Play a bot</button><button class="btn sky grow" id="e-pv">Private match</button></div>
+  ${seg('et', { w: 'White moves first', b: 'Black moves first' }, turn)}<p class="err" role="alert"></p><div class="row"><button class="btn go grow" id="e-bot">Play a bot</button>${ONLINE ? '<button class="btn sky grow" id="e-pv">Private match</button>' : ''}</div>
   <form class="row" id="e-f"><input class="grow" id="e-name" style="flex:1 1 150px;width:auto" placeholder="Name this board" aria-label="Board name" maxlength="30"><button class="btn">Save</button></form><div id="e-list" class="stack"></div></div></div>`;
   const setTool = c => { tool = c; view.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c)); };
   const b = mkBoard($('#bd'), {
     pick: q => { if (tool === 'x' || map[q] === tool) delete map[q]; else { if (tool.toLowerCase() === 'k') for (const s in map) if (map[s] === tool) delete map[s]; map[q] = tool; } draw(); },
     drop: (a, z) => { const c = map[a]; if (a === z) return; delete map[a]; if (z) map[z] = c; b.noAnim = true; draw(); },
   });
-  const draw = () => { S.draft = fen(); mem.set('draft', S.draft); b.set({ fen: S.draft, edit: true, pick: true, hand: true, side: 'w' }); const e = checkFen(S.draft); $('.side .err').textContent = e; $('#e-bot').disabled = $('#e-pv').disabled = $('#e-f button').disabled = !!e; };
+  const draw = () => { S.draft = fen(); mem.set('draft', S.draft); b.set({ fen: S.draft, edit: true, pick: true, hand: true, side: 'w' }); const e = checkFen(S.draft); $('.side .err').textContent = e; view.querySelectorAll('#e-bot,#e-pv,#e-f button').forEach(x => { x.disabled = !!e; }); };
   const list = () => { $('#e-list').innerHTML = boards.length ? `<h2>Your boards</h2>${boards.map(x => `<div class="row"><button class="btn sm grow" data-l="${x.id}">${esc(x.name)}</button><button class="btn sm" data-d="${x.id}" aria-label="Delete ${esc(x.name)}">Delete</button></div>`).join('')}` : ''; };
   view.querySelector('.side').addEventListener('click', e => {
     const c = e.target.closest('[data-c]'), l = e.target.closest('[data-l]'), d = e.target.closest('[data-d]');
@@ -264,7 +268,7 @@ function editor() {
   const segTurn = () => view.querySelectorAll('[data-seg=et] button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === turn));
   onSeg(view, 'et', v => { turn = v; draw(); });
   $('#e-st').onclick = () => { load(START); segTurn(); draw(); }; $('#e-cl').onclick = () => { map = { e1: 'K', e8: 'k' }; draw(); };
-  $('#e-pv').onclick = () => hostDialog(S.draft);
+  if (ONLINE) $('#e-pv').onclick = () => hostDialog(S.draft);
   $('#e-bot').onclick = () => ask(`<div class="stack"><h2>Pick a bot</h2>${botGrid(0)}</div>`, d => { $('.bots', d).onclick = e => { const x = e.target.closest('.bot'); if (x) { d.close(); botDialog(BOTS[x.dataset.b - 1], S.draft); } }; });
   $('#e-f').onsubmit = e => { e.preventDefault(); quiet(act('saveBoard', { name: $('#e-name').value, fen: S.draft }).then(r => { boards = r.boards; $('#e-name').value = ''; list(); toast('Board saved'); })); };
   setTool('P'); draw(); quiet(call('boards').then(r => { if (id === seq) { boards = r.boards; list(); } }));

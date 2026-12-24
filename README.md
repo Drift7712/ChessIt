@@ -48,6 +48,10 @@ Any host that runs Docker or Node, keeps **one** server running and offers a **p
 
 Empty `public/js/config.js` again before you deploy the website, or keep the full address there for both.
 
+## Opening online play
+
+Online games, private matches and tournaments show "Coming soon". To open them, change `window.CHESSIT_ONLINE` to `true` in `public/js/config.js`.
+
 ## Rules worth knowing
 
 - New players start at 500 ELO. Bot, online, tournament and private games count for ELO and streak. Games on editor boards do not.

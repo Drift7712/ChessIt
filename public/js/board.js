@@ -72,16 +72,24 @@ export class Board {
     }).join('');
   }
   tryMove(from, to) {
-    if (this.s.free && this.targets(from).includes(to)) { this.sel = null; this.on.move(from, to, ''); return true; }
+    const pawn = this.map[from]?.toLowerCase() === 'p' && (to[1] === '8' || to[1] === '1');
+    if (this.s.free && this.targets(from).includes(to)) { this.sel = null; if (pawn) this.choose(from, to); else this.on.move(from, to, ''); return true; }
     const ms = this.s.legal.filter(m => m.startsWith(from + to));
     if (!ms.length) return false;
     this.sel = null;
-    if (ms.length === 1) { this.on.move(from, to, ms[0][4] || ''); return true; }
-    const [x, y] = this.xy(to), w = this.s.side === 'w';
-    this.pr.hidden = false; this.pr.style.cssText = `left:${x * 12.5}%;${y < 4 ? 'top:0' : 'bottom:0'}`;
-    this.pr.innerHTML = ['q', 'n', 'r', 'b'].map(p => `<button data-p="${p}" aria-label="Promote to ${NAME[p]}" style='background-image:url("${pieceImage(this.pieces, w ? p.toUpperCase() : p, false)}")'></button>`).join('');
-    this.pr.onclick = e => { const p = e.target.dataset?.p; if (p) { this.pr.hidden = true; this.on.move(from, to, p); } };
+    if (ms.length === 1) this.on.move(from, to, ms[0][4] || ''); else this.choose(from, to);
     return true;
+  }
+  // A pawn reached the last row: let the player pick the new piece.
+  choose(from, to) {
+    const w = this.s.side === 'w'; let armed = false;
+    this.pr.hidden = false;
+    this.pr.innerHTML = `<p>Choose your new piece</p>${['q', 'r', 'b', 'n'].map(p => `<button data-p="${p}"><span style='background-image:url("${pieceImage(this.pieces, w ? p.toUpperCase() : p, false)}")'></span>${NAME[p][0].toUpperCase() + NAME[p].slice(1)}</button>`).join('')}`;
+    // On touch screens the tap that moved the pawn also sends a click here, so
+    // only count a click that began on the chooser (or came from the keyboard).
+    this.pr.onpointerdown = () => { armed = true; };
+    this.pr.onclick = e => { const p = e.target.closest('button')?.dataset.p; if (!p || (!armed && e.detail)) return; this.pr.hidden = true; this.on.move(from, to, p); };
+    if (this.kb) this.pr.querySelector('button').focus();
   }
   tap(sq) {
     if (this.s.pick) { this.on.pick?.(sq); return; }
@@ -90,7 +98,8 @@ export class Board {
   }
   down(e) {
     if (e.target.closest('.pr') || e.button > 0) return;
-    this.pr.hidden = true; this.kb = false;
+    this.kb = false;
+    if (!this.pr.hidden) { this.pr.hidden = true; this.reset(); return; } // tapping beside the chooser takes the move back
     const sq = this.at(e); if (!sq) return;
     if (this.s.pick && !(this.s.edit && this.map[sq] && this.s.hand)) { this.on.pick?.(sq); return; }
     const can = this.s.edit ? this.map[sq] : this.s.active && this.mine(sq);
@@ -120,7 +129,7 @@ export class Board {
   reset() { this.sel = null; for (const [sq, o] of this.els) this.put(o.el, sq); this.marks(); }
   key(e) {
     const D = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    if (D) { const k = this.s.flip ? -1 : 1, x = F.indexOf(this.cur[0]) + D[0] * k, y = +this.cur[1] + D[1] * k; if (x >= 0 && x < 8 && y > 0 && y < 9) this.cur = F[x] + y; this.kb = true; this.marks(); } else if (e.key === 'Enter' || e.key === ' ') { if (e.target !== this.el) return; this.kb = true; this.tap(this.cur); } else if (e.key === 'Escape') { this.sel = null; this.marks(); } else return;
+    if (D) { const k = this.s.flip ? -1 : 1, x = F.indexOf(this.cur[0]) + D[0] * k, y = +this.cur[1] + D[1] * k; if (x >= 0 && x < 8 && y > 0 && y < 9) this.cur = F[x] + y; this.kb = true; this.marks(); } else if (e.key === 'Enter' || e.key === ' ') { if (e.target !== this.el) return; this.kb = true; this.tap(this.cur); } else if (e.key === 'Escape') { this.pr.hidden = true; this.reset(); } else return;
     e.preventDefault();
     this.el.setAttribute('aria-label', `${this.cur}, ${this.map[this.cur] ? pieceName(this.map[this.cur]) : 'empty'}${this.sel ? `. Picked ${this.sel}` : ''}`);
   }

@@ -112,6 +112,16 @@ test('Drift: turn cheats', async () => {
   await d.cheat('leave'); assert.equal(d.g().over.result, 'none');
 });
 
+test('a pawn can become any piece, also with "move anywhere"', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob'), fen = '7k/P7/8/8/8/8/8/K7 w - - 0 1';
+  for (const [k, P] of Object.entries({ q: 'Q', r: 'R', b: 'B', n: 'N' })) {
+    await w.match(d, b, { fen, time: 'none' }); await d.move('a7a8' + k); assert.equal(d.g().fen[0], P);
+    if (!d.g().over) await d.cheat('leave');
+    await w.match(d, b, { fen, time: 'none' }); await d.cheat('free'); await d.move('a7d8' + k); assert.equal(d.g().fen.slice(0, 2), '3' + P);
+    if (!d.g().over) await d.cheat('leave');
+  }
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

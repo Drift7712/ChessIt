@@ -65,7 +65,8 @@ dialog::backdrop{background:#050a07b8}
 .to::after,.tk::after{content:"";position:absolute;border-radius:50%}.to::after{inset:35%;background:#14301399;box-shadow:0 0 0 1px #ffffff70}.tk::after{inset:3%;border:5px solid #14301399;box-shadow:0 0 0 1px #ffffff70,inset 0 0 0 1px #ffffff70}
 .co u{position:absolute;text-decoration:none;font:700 clamp(9px,1.5vw,13px)/1 Mont,sans-serif;padding:3px}.co .f{bottom:0;width:12.5%;text-align:right;color:var(--sl)}.co .f.d{color:var(--sd)}.co .r{left:0;color:var(--sd)}.co .r.d{color:var(--sl)}
 .ar path{stroke:#2e8b2e;fill:none;stroke-linecap:round}.ar .h{fill:#2e8b2e;stroke:none}
-.bd .pr{pointer-events:auto;inset:auto;width:12.5%;z-index:5;background:#fff;box-shadow:0 6px 24px #000c;display:grid}.pr button{aspect-ratio:1;background:center/92% no-repeat}
+.bd .pr{pointer-events:auto;inset:auto 4%;top:50%;transform:translateY(-50%);z-index:10;background:var(--s1);border:1px solid var(--acc);border-radius:10px;box-shadow:0 10px 40px #000d;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}.pr p{grid-column:1/-1;text-align:center;font-weight:800}.pr button{display:grid;gap:4px;font-size:14px;font-weight:700;text-align:center}.pr button span{aspect-ratio:1;border-radius:8px;background:#b58863 center/88% no-repeat}.pr button:hover span,.pr button:focus-visible span{box-shadow:0 0 0 3px var(--acc)}
+.soon{justify-items:center;text-align:center;padding:30px 18px}.soon h2{font-size:28px}
 
 /* game */
 .game{display:grid;gap:14px;justify-items:center}.game>*{width:100%}

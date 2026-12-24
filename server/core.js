@@ -142,7 +142,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     need(f !== t && p.b[f] * us > 0 && p.b[t] * us <= 0 && Math.abs(p.b[t]) !== 6, 'Pick your own piece and any square without a king.');
     settle(g); snapshot(g); g.x.free = false;
     const pc = p.b[f], last = t >> 4 === 0 || t >> 4 === 7;
-    p.b[t] = Math.abs(pc) === 1 && last ? 5 * us : pc; p.b[f] = 0;
+    p.b[t] = Math.abs(pc) === 1 && last ? ({ n: 2, b: 3, r: 4 }[mv[4]] || 5) * us : pc; p.b[f] = 0;
     delete g.x.frozen[t]; if (g.x.shield.delete(f)) g.x.shield.add(t);
     g.moves.push(sqName(f) + '-' + sqName(t)); g.last = [sqName(f), sqName(t)];
     p.half = 0; p.ep = -1; p.turn = -us;
