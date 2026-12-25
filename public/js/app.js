@@ -8,6 +8,7 @@ import { COACHES, coachById } from './coaches.js';
 import { OPENINGS } from './openings.js';
 import { explain } from './explain.js';
 import { Talk } from './talk.js';
+import { Voice } from './voice.js';
 import { PHRASES, TOPICS } from './phrases.js';
 import { KINDS, evaluate, rate, accuracy } from './review.js';
 
@@ -146,7 +147,7 @@ async function openLink() {
 function signedIn(r, fresh) {
   if (r.verify) { S.me = null; S.wait = r.verify; mem.set('token', r.token); mem.set('known', true); clear(); S.tab = 'auth'; verifyScreen(fresh); return; }
   S.wait = null; S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); }
-function signOut(msg) { mem.set('token', null); T?.talk?.close(); T = null; Object.assign(S, { me: null, wait: null, pre: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
+function signOut(msg) { mem.set('token', null); T?.talk?.close(); T?.voice?.close(); T = null; Object.assign(S, { me: null, wait: null, pre: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
 
 const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b class="num">${S.me.elo}</b><span>ELO</span></div><div class="stat"><b class="num">${S.me.streak}</b><span>win streak</span></div><div class="stat"><b class="num">${S.me.cups}</b><span>${S.me.cups === 1 ? 'cup' : 'cups'}</span></div></div>`;
 
@@ -571,20 +572,35 @@ function drawPowers() {
   };
 }
 function drawTalk() {
-  const el = $('#t-t'); if (!el || !T) return; const t = T.talk, share = !!navigator.mediaDevices?.getDisplayMedia, other = T.m[T.m.role === 'coach' ? 'student' : 'coach'].name;
-  el.innerHTML = `<h3>Microphone and screen</h3><div class="row"><button class="btn sm grow ${t?.mic ? 'go' : ''}" id="t-mic">${t?.mic ? 'Microphone is on' : 'Turn on microphone'}</button>${share ? `<button class="btn sm grow ${t?.screen ? 'go' : ''}" id="t-scr">${t?.screen ? 'Stop sharing screen' : 'Share my screen'}</button>` : ''}</div>${t?.blocked ? '<button class="btn sky full" id="t-hear">Tap to hear</button>' : ''}<p class="dim">${t?.state === 'failed' ? 'The connection does not work on this network. Try another wifi.' : t?.heard ? `You can hear ${esc(other)}.` : 'Only turn these on with somebody you really know. Everything on a shared screen can be seen.'}</p>`;
-  const go2 = k => { T.talk ||= newTalk(); T.talk.toggle(k).catch(e => toast(e.name === 'NotAllowedError' ? (k === 'mic' ? 'Your browser does not allow the microphone.' : 'Screen sharing was stopped.') : /tab or one window/.test(e.message) ? e.message : 'This does not work on this device.')); };
-  $('#t-mic').onclick = () => go2('mic'); if ($('#t-scr')) $('#t-scr').onclick = () => go2('screen'); if ($('#t-hear')) $('#t-hear').onclick = () => t.hear();
-  const v = $('#t-v'), vid = $('video', v); v.hidden = !t?.seen; if (vid.srcObject !== (t?.seen || null)) { vid.srcObject = t?.seen || null; if (t?.seen) vid.play().catch(() => {}); }
+  const el = $('#t-t'); if (!el || !T) return; const t = T.talk, v = T.voice, share = !!navigator.mediaDevices?.getDisplayMedia, me = T.m.role, them = me === 'coach' ? 'student' : 'coach', name = esc(T.m[them].name), theirs = T.m.mic[them];
+  el.innerHTML = `<h3>Microphone and screen</h3><div class="row"><button class="btn sm grow ${v?.on_ ? 'go' : ''}" id="t-mic">${v?.on_ ? 'Turn off microphone' : 'Turn on microphone'}</button>${share ? `<button class="btn sm grow ${t?.screen ? 'go' : ''}" id="t-scr">${t?.screen ? 'Stop sharing screen' : 'Share my screen'}</button>` : ''}</div>
+    <div class="lev"><span>You</span><i><b id="t-l1"></b></i><small>${v?.on_ ? 'on' : 'off'}</small><span>${name}</span><i><b id="t-l2"></b></i><small>${theirs ? 'on' : 'off'}</small></div>${v?.blocked && theirs ? `<button class="btn sky full" id="t-hear">Tap here to hear ${name}</button>` : ''}
+    <p class="dim">${T.micErr ? esc(T.micErr) : t?.state === 'failed' ? 'The screen cannot be shared on this network. Try another wifi.' : v?.on_ ? 'Say something: the bar next to “You” must move.' : 'Only turn these on with somebody you really know. Everything on a shared screen can be seen.'}</p>`;
+  $('#t-mic').onclick = async () => {
+    T.voice ||= newVoice(); const x = T.voice; T.micErr = '';
+    if (x.on_) { x.stop(); quiet(call('lessonMic', { on: false })); return; }
+    $('#t-mic').disabled = true;
+    try { await x.start(); await call('lessonMic', { on: true }); } catch (e) {
+      T.micErr = { NotAllowedError: 'Your browser blocks the microphone. Tap the lock or the camera sign next to the web address, allow the microphone, and try again. On a phone, also look in the settings of your browser.', NotFoundError: 'No microphone found. Plug one in and try again.', NotReadableError: 'Another app is using your microphone. Close it and try again.' }[e.name] || `The microphone does not start here (${e.name || 'error'}). Try Chrome, Edge or Safari.`;
+    }
+    drawTalk();
+  };
+  if ($('#t-scr')) $('#t-scr').onclick = () => { T.talk ||= newTalk(); T.talk.toggle().catch(e => toast(e.name === 'NotAllowedError' ? 'Screen sharing was stopped.' : /tab or one window/.test(e.message) ? e.message : 'This does not work on this device.')); };
+  if ($('#t-hear')) $('#t-hear').onclick = () => v.hear();
+  const pane = $('#t-v'), vid = $('video', pane); pane.hidden = !t?.seen; if (vid.srcObject !== (t?.seen || null)) { vid.srcObject = t?.seen || null; if (t?.seen) vid.play().catch(() => {}); }
 }
+const bar = (id, v) => { const b = $(id); if (b) b.style.width = Math.min(100, Math.sqrt(v) * 190) + '%'; };
+let fade = 0;
+const newVoice = () => new Voice(a => quiet(call('voice', { a })), { change: () => { if (S.tab === 'lesson') drawTalk(); }, level: (mine, theirs) => { if (mine !== null) bar('#t-l1', mine); if (theirs !== null) { bar('#t-l2', theirs); clearTimeout(fade); fade = setTimeout(() => bar('#t-l2', 0), 250); } } });
 const newTalk = () => new Talk(T.m.role === 'student', data => quiet(call('signal', { data })), { careful: () => !!T?.powers, change: () => { if (S.tab === 'lesson') { drawTalk(); if (hideMenu() !== T?.wasHid) { T.wasHid = hideMenu(); drawPowers(); } } } });
 function lessonNews(m) {
   if (m.t === 'ask') { beep('start'); ask(`<div class="stack"><h2>Somebody wants a lesson</h2><div class="chosen" style="grid-template-columns:60px 1fr;min-height:0">${face(m.from)}<div><b>${title(m.from)}${esc(m.from.name)}</b><br><span class="elo num">${m.from.elo} ELO</span></div></div><div class="row"><button class="btn go grow" id="y">Start the lesson</button><button class="btn grow" id="n">No time now</button></div></div>`, () => { const say = yes => { dlg.close(); quiet(act('answerAsk', { name: m.from.name, yes })); }; $('#y').onclick = () => say(true); $('#n').onclick = () => say(false); }); }
   if (m.t === 'askGone' && $('#n')) dlg.close();
   if (m.t === 'askEnd') { toast(m.why); if (S.tab === 'coaches') go('coaches'); }
-  if (m.t === 'lesson') { const fresh = T?.m.id !== m.id; if (fresh) { T?.talk?.close(); T = { m }; S.queue = S.room = null; if (dlg.open) dlg.close(); beep('start'); go('lesson'); } else { T.m = m; if (S.tab === 'lesson') drawLesson(); } }
+  if (m.t === 'lesson') { const fresh = T?.m.id !== m.id; if (fresh) { T?.talk?.close(); T?.voice?.close(); T = { m }; S.queue = S.room = null; if (dlg.open) dlg.close(); beep('start'); go('lesson'); } else { const old = T.m.mic; T.m = m; if (T.voice?.on_ && !m.mic[m.role] && old[m.role]) quiet(call('lessonMic', { on: true })); /* back after a lost connection */ if (S.tab === 'lesson') { drawLesson(); if (String(Object.values(old)) !== String(Object.values(m.mic))) drawTalk(); } } }
+  if (m.t === 'voice' && T?.m.friends) { T.voice ||= newVoice(); T.voice.play(m.a); }
   if (m.t === 'signal' && T?.m.friends) { T.talk ||= newTalk(); T.talk.take(m.data); }
-  if (m.t === 'lessonEnd') { T?.win?.close(); T?.talk?.close(); T = null; toast(m.why); if (S.tab === 'lesson') go('coaches'); }
+  if (m.t === 'lessonEnd') { T?.win?.close(); T?.talk?.close(); T?.voice?.close(); T = null; toast(m.why); if (S.tab === 'lesson') go('coaches'); }
 }
 
 // ---------- learn ----------
@@ -787,7 +803,7 @@ net.on = m => {
     rateLive(m); if (m.over && !old.over && S.tab === 'game') setTimeout(rateAll, 0);
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
-  } else if (['ask', 'askGone', 'askEnd', 'lesson', 'lessonEnd', 'signal'].includes(m.t)) { lessonNews(m);
+  } else if (['ask', 'askGone', 'askEnd', 'lesson', 'lessonEnd', 'signal', 'voice'].includes(m.t)) { lessonNews(m);
   } else if (m.t === 'mod') { toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'kicked') toast('You were removed from this game.');
   else if (m.t === 'banned') signOut('This account is banned.');

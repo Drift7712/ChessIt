@@ -7,6 +7,7 @@ import { OPENINGS } from '../public/js/openings.js';
 import { explain } from '../public/js/explain.js';
 import { checkPicture } from '../server/picture.js';
 import { PUZZLES } from '../server/puzzles.js';
+import { pack, unpack } from '../public/js/voice.js';
 import { CHEATS } from '../server/cheats.js';
 import { analyse, botMove } from '../public/js/engine.js';
 import { Position, START, uci } from '../public/js/chess.js';
@@ -288,7 +289,8 @@ test('lessons with a real coach', async () => {
   await assert.rejects(s.call('signal', { data: 1 }), /with a code/); await assert.rejects(s.call('bot', { id: 1 }), /End your lesson/); await assert.rejects(o.call('lessonMove', { m: 'e2e4' }), /over/);
   await assert.rejects(c.call('lessonText', { text: 'hi' }), /with a code/);
   await s.call('lessonEnd'); assert.ok(c.got.some(m => m.t === 'lessonEnd'));
-  const { code } = await c.call('lessonHost'); await o.call('lessonJoin', { code: code.toLowerCase() }); assert.equal(L(o).friends, true); await o.call('signal', { data: { hi: 1 } }); assert.deepEqual(c.got.findLast(m => m.t === 'signal').data, { hi: 1 }); assert.ok(!s.got.some(m => m.t === 'signal'));
+  const { code } = await c.call('lessonHost'); await o.call('lessonJoin', { code: code.toLowerCase() }); assert.equal(L(o).friends, true); await assert.rejects(o.call('voice', { a: 'AAAA' }), /Unknown/); await o.call('lessonMic', { on: true }); assert.equal(L(c).mic.student, true); await o.call('voice', { a: 'AAAA' }); assert.equal(c.got.findLast(m => m.t === 'voice').a, 'AAAA'); assert.ok(!s.got.some(m => m.t === 'voice')); await assert.rejects(o.call('voice', { a: 'A'.repeat(5000) }), /Unknown/);
+  await o.call('signal', { data: { hi: 1 } }); assert.deepEqual(c.got.findLast(m => m.t === 'signal').data, { hi: 1 }); assert.ok(!s.got.some(m => m.t === 'signal'));
   await c.call('lessonText', { text: '  Watch the   <b>knight</b> ' }); assert.equal(L(o).chat.at(-1).text, 'Watch the <b>knight</b>'); await assert.rejects(c.call('lessonText', { text: '  ' }), /Type something/); await c.call('lessonText', { text: 'x'.repeat(999) }); assert.equal(L(o).said.text.length, 300);
   w.core.close(o); w.t += 61e3; w.core.tick(); assert.match(c.got.findLast(m => m.t === 'lessonEnd').why, /left/);
 });
@@ -303,6 +305,11 @@ test('the menu of moderators while they coach', async () => {
   for (const c of list.filter(c => !c.need)) { await m.call('lessonBoard', {}); try { await m.call('lessonCheat', { id: c.id }); } catch (e) { assert.doesNotMatch(e.message, /went wrong|undefined/, c.id); } assert.match(L(s).fen.split(' ')[0], /K/); assert.match(L(s).fen.split(' ')[0], /k/); }
   await m.call('lessonModerate', { act: 'kick' }); assert.ok(s.got.some(x => x.t === 'lessonEnd')); await start(m, d); await assert.rejects(m.call('lessonModerate', { act: 'ban' }), /cannot/); await m.call('lessonEnd');
   await start(d, n); assert.ok((await d.call('lessonPowers')).cheats); await d.call('cheats', { on: false }); assert.equal((await d.call('lessonPowers')).cheats, null);
+});
+
+test('voice survives packing', () => {
+  const f = Float32Array.from({ length: 1600 }, (_, i) => .5 * Math.sin(i / 16000 * 2 * Math.PI * 300)), st = { p: 0, i: 0 }; pack(f, st); const b = pack(f, st), g = unpack(b); assert.equal(b.length, 803);
+  let err = 0, all = 0; f.forEach((x, i) => { err += (x - g[i]) ** 2; all += x * x; }); assert.ok(err / all < .01, 'noise ' + err / all);
 });
 
 test('Drift: kick and ban', async () => {

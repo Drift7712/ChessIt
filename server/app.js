@@ -78,7 +78,7 @@ export async function createApp({ store, engines, env, root }) {
     ws.on('error', () => {});
     ws.on('message', raw => {
       if (Date.now() - win > 5000) { win = Date.now(); n = 0; }
-      if (++n > 80) return ws.close(1008, 'slow down');
+      if (++n > 180) return ws.close(1008, 'slow down');
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (['login', 'register', 'setEmail', 'confirmEmail'].includes(m.t) && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });

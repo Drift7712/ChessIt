@@ -355,12 +355,12 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const card = u => ({ name: u.name, elo: u.elo, pic: u.pic || null, mod: !!u.mod, own: !!u.owner });
   function showLesson(l) {
     for (const [who, uid] of [['coach', l.coach], ['student', l.student]]) {
-      push(uid, { t: 'lesson', id: l.id, role: who, friends: l.friends, coach: card(store.user(l.coach)), student: card(store.user(l.student)), here: online(who === 'coach' ? l.student : l.coach), fen: l.pos.fen(), last: l.last, legal: who === 'coach' || l.may ? l.pos.legal().map(uci) : [], check: l.pos.inCheck() ? sqName(l.pos.king(l.pos.turn)) : null, may: l.may, moves: l.moves, arrows: l.arrows[who === 'coach' ? 'student' : 'coach'], said: l.said, chat: l.chat });
+      push(uid, { t: 'lesson', id: l.id, role: who, friends: l.friends, coach: card(store.user(l.coach)), student: card(store.user(l.student)), here: online(who === 'coach' ? l.student : l.coach), fen: l.pos.fen(), last: l.last, legal: who === 'coach' || l.may ? l.pos.legal().map(uci) : [], check: l.pos.inCheck() ? sqName(l.pos.king(l.pos.turn)) : null, may: l.may, moves: l.moves, arrows: l.arrows[who === 'coach' ? 'student' : 'coach'], said: l.said, chat: l.chat, mic: l.mic });
     }
   }
   function startLesson(coach, student, friends) {
     for (const id of [coach, student]) { queue.delete(id); dropRooms(id); asks.delete(id); for (const [k, v] of tables) if (v === id) tables.delete(k); }
-    const l = { id: nextId++, coach, student, friends, pos: new Position(START), start: START, last: null, moves: [], hist: [], may: false, arrows: { coach: [], student: [] }, said: null, chat: [] };
+    const l = { id: nextId++, coach, student, friends, pos: new Position(START), start: START, last: null, moves: [], hist: [], may: false, arrows: { coach: [], student: [] }, said: null, chat: [], mic: { coach: false, student: false } };
     lessons.set(coach, l); lessons.set(student, l); showLesson(l);
   }
   function endLesson(l, why) { for (const id of [l.coach, l.student]) if (lessons.get(id) === l) { lessons.delete(id); push(id, { t: 'lessonEnd', why }); } }
@@ -442,7 +442,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   function logout(c) {
     unwatch(c);
     const s = conns.get(c.uid);
-    if (s) { s.delete(c); if (!s.size) { conns.delete(c.uid); gone.set(c.uid, now()); const g = inGame.get(c.uid); if (g && !g.over) show(g); const l = lessons.get(c.uid); if (l) showLesson(l); } }
+    if (s) { s.delete(c); if (!s.size) { conns.delete(c.uid); gone.set(c.uid, now()); const g = inGame.get(c.uid); if (g && !g.over) show(g); const l = lessons.get(c.uid); if (l) { l.mic[l.coach === c.uid ? 'coach' : 'student'] = false; showLesson(l); } } }
     c.uid = null; c.token = null;
   }
   function session(u) { const t = token(); store.addSession(t, u.id); return t; }
@@ -669,6 +669,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       const t = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : ''; need(t, 'Type something first.'); speak(l, u, t); return {};
     },
     lessonEnd(u) { endLesson(lessonOf(u), `${u.name} ended the lesson.`); return {}; },
+    lessonMic(u, { on }) { const l = lessonOf(u); need(l.friends, 'The microphone only works in a lesson with a code.'); l.mic[l.coach === u.id ? 'coach' : 'student'] = !!on; showLesson(l); return {}; },
+    // A tenth of a second of sound for the other person. It is passed on, never kept.
+    voice(u, { a }) { const l = lessonOf(u); need(l.friends && l.mic[l.coach === u.id ? 'coach' : 'student'] && typeof a === 'string' && a.length < 1600, 'Unknown request.'); push(l.coach === u.id ? l.student : l.coach, { t: 'voice', a }); return {}; },
     signal(u, { data }) { const l = lessonOf(u); need(l.friends, 'Microphone and screen only work in a lesson with a code.'); push(l.coach === u.id ? l.student : l.coach, { t: 'signal', data }); return {}; },
     lessons: u => ({ learned: store.learned(u.id) }),
     learned(u, { id }) { need(LESSONS.has(id), 'Unknown lesson.'); store.learn(u.id, id); return {}; },
