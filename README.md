@@ -68,7 +68,7 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 ## Rating moves
 
-`public/js/review.js` rates moves (brilliant, best, mistake...). Stockfish runs in the player's browser from `public/engine/` (GPL-3.0). Against bots and coaches your own moves get a sign at once; games between people are rated when they are over, because a sign during the game would be a hint.
+`public/js/review.js` rates moves (brilliant, best, mistake...). Stockfish runs in the player's browser from `public/engine/` (GPL-3.0). Your own moves get a sign at once, in every kind of game. The other player's moves are rated when the game is over, because a sign during the game would be a hint.
 
 ## Puzzle of the day
 

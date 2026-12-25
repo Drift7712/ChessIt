@@ -224,13 +224,13 @@ function track(m) {
 function goLive() { if (V) { clearInterval(V.run); V.run = 0; V.i = null; } }
 // ---------- rating moves ----------
 // V.rate[i] = { kind, loss, best } of move i. During a game only your own moves
-// against a bot or coach get a sign; against people it waits until the game is
-// over, because a sign on their move would be a hint.
+// get a sign. The moves of the other player wait until the game is over, because
+// a sign there would tell you what to do.
 const badge = i => { const r = S.signs && V?.rate?.[i]; if (!r || !V.line[i]?.last) return null; const k = KINDS[r.kind]; return { sq: V.line[i].last[1], sign: k[0], colour: k[2] }; };
 const sign = i => { const r = S.signs && V?.rate?.[i]; return r ? `<em class="sg" style="background:${KINDS[r.kind][2]}">${KINDS[r.kind][0]}</em>` : ''; };
 async function rateMove(v, i) { v.rate ||= []; try { const r = await rate(v.line, i, v.rate[i - 1]?.loss || 0); if (V === v && v.line[i]) v.rate[i] = r; } catch { v.failed = true; } }
-function rateLive(m) { // called after every change of a game against a bot or coach
-  if (!S.signs || m.over || (m.kind !== 'bot' && m.kind !== 'coach')) return; const v = V, n = m.moves.length;
+function rateLive(m) { // called after every change of a game
+  if (!S.signs || m.over) return; const v = V, n = m.moves.length;
   if (v.rate) v.rate.length = Math.min(v.rate.length, n + 1);
   if (m.turn === m.you) { evaluate(m.fen).catch(() => {}); return; } // get ready while the player thinks
   if (n && v.line[n - 1]) rateMove(v, n).then(() => { if (V === v) redraw(); });
