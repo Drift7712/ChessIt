@@ -66,6 +66,10 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 - Drift's opponents never win or lose ELO, streak or record; only Drift's numbers change.
 - Restarting the server ends games in progress without a result.
 
+## Puzzle of the day
+
+`server/puzzles.js` holds one puzzle for each day, from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). After the last one it starts again.
+
 ## Lessons
 
 `tools/lessons.txt` lists every lesson: name, side, player and idea. After a change, download `a.tsv` to `e.tsv` from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) and run `node tools/build-lessons.mjs <that folder>`. It stops if a name or move is wrong.

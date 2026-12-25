@@ -43,6 +43,7 @@ function beep(kind) {
 
 const ICON = {
   play: '<path d="M7 21h12v-2c0-6 1-15-9-16L9 1 8 4C5 6 5 8 3 11c0 2 1 3 3 3l4-2c0 3-3 4-3 9z"/>', cups: '<path d="M6 2h12v2h4c0 5-2 7-5 8-1 2-2 3-4 3v3h4v3H7v-3h4v-3c-2 0-3-1-4-3-3-1-5-3-5-8h4zm0 4H4c0 2 1 3 2 4zm12 0v4c1-1 2-2 2-4z"/>',
+  puzzle: '<path d="M10 3a2.5 2.5 0 0 1 5 0c0 .8-.5 1.3-.5 2H19v5c.7 0 1.2-.5 2-.5a2.5 2.5 0 0 1 0 5c-.8 0-1.3-.5-2-.5v6h-5.5c0-.8.5-1.2.5-2a2.5 2.5 0 0 0-5 0c0 .8.5 1.2.5 2H4v-5.5c.8 0 1.2.5 2 .5a2.5 2.5 0 0 0 0-5c-.8 0-1.2.5-2 .5V5h6.5c0-.7-.5-1.2-.5-2z"/>', watch: '<path d="M12 5C6.5 5 2.5 9 1 12c1.5 3 5.5 7 11 7s9.5-4 11-7c-1.5-3-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>',
   learn: '<path d="M12 3 1 8l11 5 9-4.1V16h2V8zM5 12.2V17c2 2.4 4.4 3.5 7 3.5s5-1.1 7-3.5v-4.8l-7 3.200z"/>',
   editor: '<path d="M2 2h9v9H2zm11 11h9v9h-9zM20 2l2 2-7 7h-2V9zM2 13h9v9H2zm2 2v5h5v-5z"/>', styles: '<path d="M12 2a10 10 0 1 0 0 20c2 0 2-2 1-3s0-3 2-3h3c2 0 4-2 4-5 0-5-4-9-10-9zM6 13a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3-5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
   profile: '<path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-9 10c0-5 4-8 9-8s9 3 9 8z"/>',
@@ -70,6 +71,7 @@ const botBy = id => coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
 const CUP = `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${ICON.cups}</svg>`;
+const MORE = { puzzle: 'Puzzle', watch: 'Watch' }; // in the side bar on a computer, as buttons under Play on a phone
 const TABS = { play: 'Play', learn: 'Learn', cups: 'Cups', editor: 'Editor', styles: 'Styles', profile: 'Profile' };
 const TIMES = { '3+2': '3 min + 2 s', '5+0': '5 min', '10+0': '10 min', none: 'No clock' };
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${Object.entries(opts).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
@@ -78,9 +80,10 @@ const onSeg = (root, name, f) => $(`[data-seg=${name}]`, root).addEventListener(
 function clear() { live.forEach(b => b.destroy()); live = []; clearInterval(timer); seq++; }
 function mkBoard(el, on) { const b = new Board(el, on); b.style(S.me?.board || 'classic', S.me?.pieces || 'classic', S.motion); live.push(b); return b; }
 function go(tab) {
+  if (S.tab === 'watching' && tab !== 'watching') { W = null; if (S.me) quiet(call('unwatch')); }
   clear(); S.tab = tab; nav.hidden = !S.me;
-  nav.innerHTML = `<div class="brand"><img src="${window.CHESSIT_ICON || 'icons/icon-192.png'}" alt="" width="44" height="44">${LOGO}</div>` + Object.entries(TABS).map(([k, l]) => `<button data-t="${k}" ${k === tab || (k === 'play' && tab === 'game') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</button>`).join('');
-  (S.me ? { play, learn, cups, editor, styles, profile, game: gameScreen }[tab] : auth)();
+  nav.innerHTML = `<div class="brand"><img src="${window.CHESSIT_ICON || 'icons/icon-192.png'}" alt="" width="44" height="44">${LOGO}</div>` + Object.entries({ play: TABS.play, ...MORE, ...TABS }).map(([k, l]) => `<button data-t="${k}" ${MORE[k] ? 'class="wide"' : ''} ${k === tab || (k === 'play' && tab === 'game') || (k === 'watch' && tab === 'watching') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</button>`).join('');
+  (S.me ? { puzzle, watch: watchTab, watching, play, learn, cups, editor, styles, profile, game: gameScreen }[tab] : auth)();
   window.scrollTo(0, 0);
 }
 nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.t === 'play' && S.game && !S.game.over ? 'game' : b.dataset.t); });
@@ -146,7 +149,7 @@ const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b
 // ---------- play ----------
 function play() {
   S.bot ||= BOTS.reduce((a, b) => (Math.abs(b.elo - S.me.elo) < Math.abs(a.elo - S.me.elo) ? b : a)).id;
-  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div id="hw"></div></div></div>`;
+  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div class="row more"><button class="btn grow" data-m="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.puzzle}</svg>Puzzle of the day</button><button class="btn grow" data-m="watch"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.watch}</svg>Watch games</button></div><div id="top"></div><div id="hw"></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.tabIndex = -1; b.set({ fen: START });
   const draw = () => {
     if (!ONLINE && S.how !== 'bots') { $('#hw').innerHTML = soon(S.how === 'online' ? `Soon you can play against people from all over the world. Until then, try to beat all ${BOTS.length} bots.` : `Soon you can play a friend with a secret code. Until then, try to beat all ${BOTS.length} bots.`); return; }
@@ -154,6 +157,11 @@ function play() {
     drawOnline(); drawPrivate(); drawBots();
   };
   onSeg(view, 'how', v => { S.how = v; mem.set('how', v); draw(); }); draw();
+  view.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => go(x.dataset.m); });
+  if (ONLINE) { // two strong players at the board? Show it here.
+    const id = seq, look = () => call('watchList', {}).then(r => { if (id === seq) { $('#top').innerHTML = r.top.length ? `<section class="panel hot"><h2>Top game live</h2>${gameRows(r.top.slice(0, 3))}</section>` : ''; } }, () => {});
+    $('#top').onclick = watchClick; look(); timer = setInterval(look, 8000);
+  }
 }
 function drawBots() {
   const p = $('#bt'); if (!p) return;
@@ -217,7 +225,7 @@ function gameScreen() {
   view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><div id="res"></div><div id="cs"></div><div id="tip"></div><div class="mv" id="mv"></div><div class="row" id="ac"></div><div id="ct"></div></div></div>';
   G = { arrows: null, marks: null, pick: null, open: mem.get('menu', true) };
   G.board = mkBoard($('#bd'), { penDone: () => drawGame(), pre: (a, b, p) => { S.pre = a ? { id: S.game.id, sq: [a, b], m: a + b + p } : null; drawGame(); }, move: (a, b, p) => { G.arrows = G.marks = null; act('move', { game: S.game.id, m: a + b + p }).catch(() => G?.board.reset()); }, pick: pickSquare });
-  const id = seq; timer = setInterval(clocks, 100);
+  const id = seq; timer = setInterval(() => clocks(), 100);
   drawGame(); if (id === seq) drawCheats();
 }
 function drawGame() {
@@ -235,6 +243,7 @@ function drawGame() {
     $('#pen').onclick = () => { G.board.pen = !G.board.pen; drawGame(); };
   }
   if ($('#lt2')) $('#lt2').onclick = () => leaveTour(g.tid);
+  if (g.viewers && !g.over) $('#ac').insertAdjacentHTML('beforeend', `<p class="dim" style="flex-basis:100%">${g.viewers} ${g.viewers === 1 ? 'person is' : 'people are'} watching</p>`);
   if (!g.over) { $('#rs').onclick = () => ask('<div class="stack"><h2>Give up this game?</h2><p>It counts as a loss.</p><div class="row"><button class="btn go grow" id="y">Resign</button><button class="btn grow" data-x>Keep playing</button></div></div>', () => { $('#y').onclick = () => { dlg.close(); quiet(act('resign', { game: g.id })); }; }); if ($('#dw')) $('#dw').onclick = () => quiet(act('draw', { game: g.id })); }
 }
 function drawCoach() {
@@ -256,8 +265,8 @@ function drawEnd() {
   if ($('#lt')) $('#lt').onclick = () => leaveTour(g.tid);
   if ($('#ag')) $('#ag').onclick = () => quiet(act(S.last.coach ? 'coach' : 'bot', S.last));
 }
-function clocks() {
-  const g = S.game; if (!g?.clock) return;
+function clocks(g = S.game) {
+  if (!g?.clock) return;
   for (const el of document.querySelectorAll('.clk')) { const c = el.dataset.c, run = g.clock.run === c, ms = g.clock[c] - (run ? Date.now() - g.got : 0); el.textContent = fmt(ms); el.className = `clk ${run ? 'run' : ''} ${ms < 15000 ? 'low' : ''}`; }
 }
 
@@ -265,10 +274,14 @@ function clocks() {
 const WANT = { own: 'one of your pieces', enemy: 'an enemy piece', empty: 'an empty square', any: 'a piece' };
 function drawCheats() {
   const el = $('#ct'); if (!el) return;
+  if (S.cheats && S.me.cheats === false && S.game && !S.game.over) { // switched off: one small button to get them back
+    el.innerHTML = '<button class="btn sm full" id="c-on">Turn cheats on</button>'; $('#c-on').onclick = () => quiet(act('cheats', { on: true })); return;
+  }
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
   const x = S.game.x, on = { auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
-  el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
+  el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="c-off">Turn off</button><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
+  $('#c-off').onclick = () => { G.pick = null; pickTip(); quiet(act('cheats', { on: false }).then(() => toast('Cheats are off. You play fair now.'))); };
   $('#tg').onclick = () => { G.open = !G.open; mem.set('menu', G.open); drawCheats(); };
   if (!G.open) return;
   const list = () => {
@@ -296,6 +309,66 @@ function pickSquare(sq) {
 }
 async function useCheat(c, sq) {
   try { const r = await call('cheat', { game: S.game.id, id: c.id, sq }); if (r.arrows || r.marks) { G.arrows = r.arrows; G.marks = r.marks; if (S.tab === 'game') drawGame(); } toast(r.text || `${c.name}: done`); } catch (e) { toast(e.message); }
+}
+
+// ---------- watching ----------
+const watchClick = e => { const b = e.target.closest('[data-w]'); if (b) quiet(act('watch', { id: +b.dataset.w })); };
+const gameRows = l => `<div class="less lives">${l.map(g => { const P = p => `<span class="nm">${p.bot ? portrait(botBy(p.bot)) : face(p)}<b>${esc(p.name)}</b><small class="num">${p.elo}</small></span>`; return `<button data-w="${g.id}">${P(g.w)}${P(g.b)}<em>${g.kind === 'tour' ? 'Tournament' : TIMES[g.time]}<br>move ${g.moves}${g.viewers ? ` · ${g.viewers} watching` : ''}</em></button>`; }).join('')}</div>`;
+function watchTab() {
+  if (!ONLINE) { view.innerHTML = head('Watch') + soon('Soon you can watch other people play.'); return; }
+  const id = seq; let q = '';
+  view.innerHTML = `${head('Watch')}<input id="w-q" type="search" placeholder="Search a player by name" aria-label="Search a player" maxlength="16" autocapitalize="none" autocomplete="off" spellcheck="false"><div id="w-l" class="stack" style="margin-top:18px"></div>`;
+  const load = () => { const s = q; return call('watchList', { q }).then(r => {
+    if (id !== seq || s !== q) return;
+    $('#w-l').innerHTML = `${r.found ? `<h2>Games of “${esc(q)}”</h2>${r.found.length ? gameRows(r.found) : `<p>${esc(r.note)}</p>`}` : ''}<h2>Top games</h2>${r.top.length ? gameRows(r.top) : '<p class="dim">When two players of 2000 ELO or more play each other, their game shows up here.</p>'}<h2>Live now</h2>${r.live.length ? gameRows(r.live) : '<p class="dim">Nobody is playing an open online game right now.</p>'}<p class="dim">Private games are not shown.</p>`;
+  }, () => {}); };
+  let wait = 0; $('#w-q').oninput = e => { q = e.target.value.trim(); clearTimeout(wait); wait = setTimeout(load, 250); };
+  $('#w-l').onclick = watchClick; load(); timer = setInterval(load, 5000);
+}
+let W = null; // the game being watched: { g, board, flip }
+function watching() {
+  if (!W) { go('watch'); return; }
+  view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel" id="wt"></section><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Stop watching</button></div></div></div>';
+  W.board = mkBoard($('#bd')); W.board.el.style.touchAction = 'auto';
+  $('#w-f').onclick = () => { W.flip = !W.flip; drawWatch(); }; $('#w-x').onclick = () => go('watch');
+  timer = setInterval(() => clocks(W?.g), 100); drawWatch();
+}
+function drawWatch() {
+  const { g, flip, board } = W, low = flip ? 'b' : 'w';
+  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : ''}`; };
+  who('#op', other(low)); who('#my', low);
+  board.set({ fen: g.fen, flip, side: low, last: g.last, check: g.check });
+  const r = g.over; $('#wt').innerHTML = r ? `<h2>${r.result === 'none' ? 'Game called off' : r.result === 'draw' ? 'Draw' : `${esc(g.players[r.result].name)} won`}</h2><p>${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</p>` : `<h2>You are watching</h2><p class="dim">${g.viewers === 1 ? 'You are the only one watching.' : `${g.viewers} people are watching.`}</p>`;
+  $('#mv').innerHTML = moveList(g.moves) || '<p class="dim">No moves yet.</p>'; $('#mv').scrollTop = 1e6; clocks(g);
+}
+const moveList = l => l.map((m, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === l.length - 1 ? 'now' : ''}">${esc(m)}</span>`).join('');
+
+// ---------- puzzle of the day ----------
+async function puzzle() {
+  const id = seq; view.innerHTML = '<p class="boot">Setting up the puzzle…</p>';
+  let p; try { p = await call('puzzle'); } catch (e) { if (id === seq) view.innerHTML = `<p class="boot">${esc(e.message)}</p>`; return; } if (id !== seq) return;
+  const side = p.fen.split(' ')[1], pos = new Position(p.fen), mine = [], goal = p.goal === 'win' ? 'Find the only winning move.' : `Checkmate in ${p.goal.slice(4)}.`;
+  let done = false, busy = false, miss = 0, last = p.last, say = `${side === 'w' ? 'White' : 'Black'} to move. ${goal}`, arrow = null, mark = null;
+  view.innerHTML = `<div class="game"><div class="col"><div class="mid"><div id="bd"></div></div></div><div class="side"><h1>Puzzle of the day</h1><p class="dim">${new Date(p.day + 'T12:00').toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}. Everybody gets the same one.${p.elo ? ` Difficulty: ${p.elo} ELO.` : ''}</p><section class="panel"><p id="z-s" role="status" style="font-size:18px;font-weight:700"></p><p id="z-n"></p><div id="z-b" class="row"></div></section></div></div>`;
+  const b = mkBoard($('#bd'), { move: (f, t, k) => guess(f + t + k) });
+  const show = () => {
+    const me = !done && !busy;
+    b.set({ fen: pos.fen(), flip: side === 'b', side, active: me, legal: me ? pos.legal().map(uci) : [], last: last && [last.slice(0, 2), last.slice(2, 4)], check: null, arrows: arrow && [arrow], marks: mark && [mark] });
+    $('#z-s').textContent = say; $('#z-n').textContent = p.solved && !done && !mine.length ? 'You already solved this one today. You can play it again.' : p.streak ? `${p.streak} ${p.streak === 1 ? 'day' : 'days'} in a row` : 'Solve one every day to build a streak.';
+    $('#z-b').innerHTML = done ? '<button class="btn go grow" id="z-a">Back to Play</button>' : `<button class="btn grow" id="z-h">Hint</button>${miss > 1 ? '<button class="btn grow" id="z-f">Show the move</button>' : ''}`;
+    if ($('#z-a')) $('#z-a').onclick = () => go('play');
+    if ($('#z-h')) $('#z-h').onclick = () => quiet(act('puzzleHint', { day: p.day, n: mine.length }).then(r => { if (id === seq) { mark = r.from; say = 'Look at this piece.'; show(); } }));
+    if ($('#z-f')) $('#z-f').onclick = () => quiet(act('puzzleHint', { day: p.day, n: mine.length, full: true }).then(r => { if (id === seq) { arrow = r.m; say = 'Follow the arrow. This one does not count for your streak.'; show(); } }));
+  };
+  const play = m => { const all = pos.legal(), k = all.find(x => uci(x) === m); beep(pos.b[(k >> 7) & 127] ? 'take' : 'move'); pos.make(k); last = m; };
+  const guess = async m => {
+    busy = true; let r; try { r = await act('puzzleTry', { day: p.day, moves: [...mine, m] }); } catch { r = null; } if (id !== seq) return; busy = false;
+    if (!r?.ok) { if (r) { miss++; say = 'Not this one. Try again!'; } b.reset(); show(); return; }
+    mine.push(m); arrow = mark = null; play(m);
+    if (r.done) { done = true; p.streak = r.streak; p.solved = true; say = r.own ? 'Solved! Come back tomorrow for a new one.' : 'That was the answer. Tomorrow there is a new one.'; beep('win'); show(); return; }
+    busy = true; say = 'Yes! Keep going.'; show(); setTimeout(() => { if (id !== seq) return; busy = false; play(r.reply); show(); }, 600);
+  };
+  show();
 }
 
 // ---------- learn ----------
@@ -444,7 +517,7 @@ async function profile() {
   const id = seq, m = S.me;
   view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -452,6 +525,7 @@ async function profile() {
     try { await sendPicture(f); toast('Everybody you play can see it now'); } catch (x) { toast(x.message); if ($('#pf-f')) { $('#pf-f').disabled = false; $('#pf-f').value = ''; } }
   };
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
+  if (m.owner) onSeg(view, 'cht', v => quiet(act('cheats', { on: v === '1' })));
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
   $('#lo').onclick = () => { quiet(call('logout')); signOut(); };
   if ($('#da')) $('#da').onclick = () => ask('<form class="stack" id="df"><h2>Delete your account?</h2><p>Your ELO, streak, cups and boards are gone for good.</p><label>Your password<input id="d-pass" type="password" autocomplete="current-password" required></label><div class="row"><button class="btn go grow">Delete account</button><button type="button" class="btn grow" data-x>Keep it</button></div></form>', () => { $('#df').onsubmit = e => { e.preventDefault(); quiet(act('deleteAccount', { pass: $('#d-pass').value })); }; });
@@ -472,7 +546,8 @@ net.on = m => {
     if (!t) { if (first && S.tab !== 'auth') go('auth'); return; }
     call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
-  else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
+  else if (m.t === 'watch') { const old = W?.g; m.got = Date.now(); if (S.tab === 'watching' && old?.id === m.id) { W.g = m; if (m.fen !== old.fen) beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); drawWatch(); } else if (!old || old.id !== m.id || !m.over) { W = { g: m, flip: false }; go('watching'); } }
+  else if (m.t === 'me') { const pic = S.me?.pic, ch = S.me?.cheats; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); if (S.tab === 'game' && ch !== m.me.cheats) { G.arrows = G.marks = null; drawGame(); drawCheats(); } }
   else if (m.t === 'game') {
     const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; const keep = m.legal; S.game = m;
     if (m.over && G) G.arrows = G.marks = G.pick = null;

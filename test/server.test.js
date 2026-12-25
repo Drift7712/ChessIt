@@ -6,6 +6,7 @@ import { openPgStore } from '../server/pgstore.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain } from '../public/js/explain.js';
 import { checkPicture } from '../server/picture.js';
+import { PUZZLES } from '../server/puzzles.js';
 import { CHEATS } from '../server/cheats.js';
 import { analyse, botMove } from '../public/js/engine.js';
 import { Position, START, uci } from '../public/js/chess.js';
@@ -188,6 +189,45 @@ test('profile pictures', async () => {
     assert.equal(await w.core.setPic(r.token, 'image/gif', gif), true); const id = b.me().pic; assert.ok(id); assert.equal(d.g().players.b.pic, id); assert.equal((await w.store.pic(id)).mime, 'image/gif');
     await d.cheat('nopic'); assert.equal(b.me().pic, null); assert.equal(d.g().players.b.pic, null); assert.equal(await w.store.pic(id), undefined);
   }
+});
+
+test('watching games', async () => {
+  const w = setup(), a = await w.user('Annabel'), b = await w.user('Bob'), c = await w.user('Cleo'), d = await w.user('Drift');
+  const up = n => w.store.setUser(w.store.userByName(n).id, { elo: 2100 });
+  await a.call('queue', { time: '5+0' }); await b.call('queue', { time: '5+0' }); w.core.tick();
+  let l = await c.call('watchList', { q: 'nnab' }); assert.equal(l.top.length, 0); assert.equal(l.found.length, 1);
+  await c.call('watch', { id: l.found[0].id }); const seen = () => c.got.findLast(m => m.t === 'watch'); assert.equal(seen().viewers, 1); assert.equal(seen().legal, undefined);
+  const x = a.g().you === 'w' ? a : b; await x.move('e2e4'); assert.equal(seen().moves[0], 'e4');
+  await assert.rejects(c.call('move', { game: seen().id, m: 'e7e5' }), /over/); await assert.rejects(a.call('watch', { id: seen().id }), /Finish/);
+  await x.call('resign', { game: x.g().id }); assert.equal(seen().over.result, 'b');
+  up('Annabel'); up('Bob'); await a.call('queue', { time: '5+0' }); await b.call('queue', { time: '5+0' }); w.core.tick();
+  assert.equal((await c.call('watchList', {})).top.length, 1); await c.call('watchList', { q: 'cleo' }).then(r => assert.match(r.note, /not playing/));
+  await a.call('resign', { game: a.g().id });
+  await w.match(d, a); l = await c.call('watchList', { q: 'annabel' }); assert.equal(l.found.length, 0); assert.match(l.note, /private/); await d.cheat('leave');
+  await d.call('queue', { time: '5+0' }); up('Drift'); await a.call('queue', { time: '5+0' }); w.core.tick();
+  c.got.length = 0; await c.call('watch', { id: d.g().id }); await d.cheat('shield', d.g().you === 'w' ? 'a2' : 'a7'); await d.cheat('win');
+  for (const word of ['shield', 'frozen', '"x"', 'cheat', 'Drift"}']) assert.ok(!JSON.stringify(c.got).includes(word), word); assert.equal(seen().over.why, 'the game has ended');
+});
+
+test('puzzle of the day', async () => {
+  for (const p of PUZZLES) { const q = new Position(p.fen); for (const m of p.m) q.make(q.legal().find(k => uci(k) === m)); assert.ok(p.m.length % 2 && p.m.length > 2, p.fen); if (p.goal !== 'win') assert.ok(!q.legal().length && q.inCheck(), p.fen); }
+  const w = setup(), a = await w.user('Ann'), solve = async () => { const p = await a.call('puzzle'), sol = PUZZLES.find(x => x.fen === p.fen).m.filter((_, i) => i % 2 === 0), mine = []; let r; for (const m of sol) { mine.push(m); r = await a.call('puzzleTry', { day: p.day, moves: mine }); assert.ok(r.ok); if (r.done) break; } return r; };
+  const p = await a.call('puzzle'); assert.equal(p.m, undefined); assert.equal(p.solved, false);
+  const bad = new Position(p.fen).legal().map(uci).find(m => { const s = PUZZLES.find(x => x.fen === p.fen).m[0]; if (m === s) return false; const q = new Position(p.fen); q.make(q.legal().find(k => uci(k) === m)); return q.legal().length; });
+  assert.deepEqual(await a.call('puzzleTry', { day: p.day, moves: [bad] }), { ok: false }); await assert.rejects(a.call('puzzleTry', { day: p.day, moves: ['a1a1'] }), /not possible/);
+  assert.equal((await solve()).streak, 1); assert.equal((await solve()).streak, 1); w.t += 864e5; assert.equal((await solve()).streak, 2);
+  w.t += 864e5; await a.call('puzzleHint', { day: (await a.call('puzzle')).day, n: 0, full: true }); assert.equal((await solve()).streak, 0);
+  w.t += 3 * 864e5; assert.equal((await a.call('puzzle')).streak, 0); assert.equal((await solve()).streak, 1); assert.equal(a.me(), undefined);
+});
+
+test('Drift can switch the cheats off and on', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob'); await w.match(d, b, { time: 'none' });
+  await d.cheat('shield', 'e2'); await d.cheat('dbl'); assert.ok(d.g().x);
+  await d.call('cheats', { on: false }); assert.equal(d.g().x, undefined); assert.equal(d.me().cheats, false);
+  await assert.rejects(d.cheat('win'), /Unknown/); await d.move('e2e4'); assert.equal(d.g().turn, 'b'); // the double move is gone
+  await assert.rejects(b.call('cheats', { on: true }), /Unknown/);
+  await d.call('cheats', { on: true }); assert.ok(d.g().x); assert.deepEqual(d.g().x.shield, []); await d.cheat('sq', 'e3');
+  const seen = JSON.stringify(b.got); for (const x of ['cheat', 'shield', '"x"']) assert.ok(!seen.includes(x), x);
 });
 
 test('Drift: kick and ban', async () => {
