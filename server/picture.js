@@ -8,7 +8,7 @@ export function checkPicture(b) {
   }
   if (b.length > 13 && /^GIF8[79]a$/.test(b.toString('latin1', 0, 6))) {
     const w = b.readUInt16LE(6), h = b.readUInt16LE(8);
-    if (b.length > 2 * 1024 * 1024) bad('That GIF is bigger than 2 MB. Pick a smaller one.');
+    if (b.length > 5 * 1024 * 1024) bad('That GIF is bigger than 5 MB. Pick a smaller one.');
     if (!w || !h || w > 1200 || h > 1200) bad('That GIF is too wide or too high.');
     return 'image/gif';
   }

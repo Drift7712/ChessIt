@@ -31,7 +31,7 @@ export async function createApp({ store, engines, env, root }) {
     const say = (code, o) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
     if (limited('pic' + addr(req), 10, 60e3)) return say(429, { err: 'Too many tries. Wait a minute.' });
     const parts = []; let n = 0;
-    for await (const p of req) { n += p.length; if (n > 2.2e6) { say(413, { err: 'That file is too big. The limit is 2 MB.' }); req.destroy(); return; } parts.push(p); }
+    for await (const p of req) { n += p.length; if (n > 5.3e6) { say(413, { err: 'That file is too big. The limit is 5 MB.' }); req.destroy(); return; } parts.push(p); }
     const data = Buffer.concat(parts); let mime; try { mime = checkPicture(data); } catch (e) { return say(400, { err: e.message }); }
     return await core.setPic((req.headers.authorization || '').replace(/^Bearer /, ''), mime, data) ? say(200, { ok: {} }) : say(401, { err: 'Please log in again.' });
   }

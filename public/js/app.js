@@ -55,7 +55,7 @@ const face = p => (p.pic && S.pics ? `<img class="face" alt="" src="${picUrl(p.p
 // Photos are cut to a small square here, which also removes hidden data such as
 // the place where the photo was taken. GIFs stay as they are.
 async function readPicture(file) {
-  if (file.type === 'image/gif') { if (file.size > 2 * 1024 * 1024) throw new Error('That GIF is bigger than 2 MB. Pick a smaller one.'); return file; }
+  if (file.type === 'image/gif') { if (file.size > 5 * 1024 * 1024) throw new Error('That GIF is bigger than 5 MB. Pick a smaller one.'); return file; }
   // Read as a data: address, because the site's security rules do not allow blob: pictures.
   const img = new Image();
   try { img.src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); await img.decode(); } catch { throw new Error('This file is not a picture we can read. Use a photo, PNG or GIF.'); }
