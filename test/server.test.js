@@ -229,13 +229,14 @@ test('puzzle of the day', async () => {
   w.t += 3 * 864e5; assert.equal((await a.call('puzzle')).streak, 0); assert.equal((await solve()).streak, 1); assert.equal(a.me(), undefined);
 });
 
-test('Drift can switch the cheats off and on, but not during a game', async () => {
+test('Drift can switch the cheats off and on, also during a game', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await d.call('cheats', { on: false }); assert.equal(d.me().cheats, false);
   await w.match(d, b, { time: 'none' }); assert.equal(d.g().x, undefined); await assert.rejects(d.cheat('win'), /Unknown/);
-  await assert.rejects(d.call('cheats', { on: true }), /Finish your current game/); await assert.rejects(d.cheat('win'), /Unknown/);
-  await b.call('resign', { game: b.g().id }); await d.call('cheats', { on: true }); await assert.rejects(b.call('cheats', { on: true }), /Unknown/);
-  await w.match(d, b); assert.ok(d.g().x); await assert.rejects(d.call('cheats', { on: false }), /Finish/); await d.cheat('sq', 'e3');
+  await d.call('cheats', { on: true }); assert.ok(d.g().x); await d.cheat('shield', 'e2'); await d.cheat('dbl');
+  await d.call('cheats', { on: false }); assert.equal(d.g().x, undefined); await d.move('e2e4'); assert.equal(d.g().turn, 'b'); // running powers stop too
+  await d.call('cheats', { on: true }); assert.deepEqual(d.g().x.shield, []); await assert.rejects(b.call('cheats', { on: true }), /Unknown/);
+  const seen = JSON.stringify(b.got); for (const x of ['cheat', 'shield', '"x"']) assert.ok(!seen.includes(x), x);
 });
 
 test('Drift: kick and ban', async () => {
