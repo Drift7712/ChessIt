@@ -32,7 +32,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   const online = uid => conns.has(uid);
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
-  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, pic: u.pic || null, email: u.email || null });
+  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, mod: !!u.mod, pic: u.pic || null, email: u.email || null });
+
+  const isMod = p => !p.bot && !!store.user(p.uid)?.mod;
 
   // ---------- games ----------
   function newGame({ kind, w, b, fen = null, time = 'none', tid = null }) {
@@ -74,7 +76,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   function view(g, uid) {
     const you = g.p.w.uid === uid ? 'w' : 'b', mine = side(g.pos.turn) === you && !g.over;
-    const P = p => ({ name: p.name, elo: p.elo, pic: p.pic || null, bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
+    const P = p => ({ name: p.name, elo: p.elo, pic: p.pic || null, mod: isMod(p), bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
     const v = {
       t: 'game', id: g.id, kind: g.kind, custom: g.custom, casual: g.casual, time: g.time, tid: g.tid, you, fen: g.pos.fen(), turn: side(g.pos.turn), moves: g.moves, last: g.last, ver: g.ver,
       legal: mine ? legal(g).map(uci) : [], check: g.pos.inCheck() ? sqName(g.pos.king(g.pos.turn)) : null,
@@ -87,7 +89,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   // ---------- watching ----------
   // What somebody who is only watching sees: the board, never a hidden power.
   const isOpen = g => g.kind !== 'private' && g.kind !== 'coach' && !g.over;
-  const row = g => { const P = p => ({ name: p.name, elo: p.elo, bot: p.bot ? p.bot.id : 0, pic: p.pic || null }); return { id: g.id, kind: g.kind, time: g.time, custom: g.custom, moves: Math.ceil(g.moves.length / 2), viewers: g.viewers?.size || 0, w: P(g.p.w), b: P(g.p.b) }; };
+  const row = g => { const P = p => ({ name: p.name, elo: p.elo, bot: p.bot ? p.bot.id : 0, pic: p.pic || null, mod: isMod(p) }); return { id: g.id, kind: g.kind, time: g.time, custom: g.custom, moves: Math.ceil(g.moves.length / 2), viewers: g.viewers?.size || 0, w: P(g.p.w), b: P(g.p.b) }; };
   const isTop = g => isOpen(g) && !g.p.w.bot && !g.p.b.bot && g.p.w.elo >= TOP && g.p.b.elo >= TOP;
   function watched(g) { const { legal: _, offer, x, casual, tid, ver, ...v } = view(g, g.p.w.uid || g.p.b.uid); return { ...v, t: 'watch', you: 'w', clock: g.clock && { ...g.clock, run: g.over ? null : side(g.pos.turn) }, viewers: g.viewers?.size || 0, over: g.over ? g.end : null }; }
   function unwatch(c) { c.view?.viewers.delete(c); c.view = null; }
@@ -286,6 +288,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       },
       stats(f) { const o = f(u), n = { ...o }; if (o.elo) n.peak = Math.max(u.peak, o.elo); if (o.streak) n.best = Math.max(u.best, o.streak); store.setUser(u.id, n); const a = store.user(u.id); Object.assign(g.p[side(mine)], { elo: a.elo, streak: a.streak }); push(u.id, { t: 'me', me: me(a) }); return { text: `You now have ${a.elo} ELO and a streak of ${a.streak}.` }; },
       end(r, why) { finish(g, r, why); return { done: true }; },
+      mod() {
+        need(!opp.bot, 'Bots cannot be moderators.'); const on = !isMod(opp); setMod(opp.uid, on);
+        return { text: on ? `${opp.name} is a moderator now.` : `${opp.name} is not a moderator any more.` };
+      },
       kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, mine, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
       ban() {
         need(!opp.bot, 'Bots have no account to ban. Use Kick.');
@@ -309,9 +315,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
   // Tell a player, and whoever they are playing, about a new or removed picture.
   function showPic(uid) { const u = store.user(uid), g = inGame.get(uid); push(uid, { t: 'me', me: me(u) }); if (g && !g.over) { g.p[g.p.w.uid === uid ? 'w' : 'b'].pic = u.pic || null; show(g); } }
-  function ban(uid) {
+  function setMod(uid, on) { store.setUser(uid, { mod: on ? 1 : 0 }); push(uid, { t: 'mod', on }); push(uid, { t: 'me', me: me(store.user(uid)) }); const g = inGame.get(uid); if (g && !g.over) show(g); }
+  function ban(uid, by = null) {
     store.delPic(uid).catch(e => console.error('picture:', e.message));
-    store.setUser(uid, { banned: 1 }); store.delSessions(uid);
+    store.setUser(uid, { banned: 1, mod: 0, bannedby: by }); store.delSessions(uid);
     queue.delete(uid); dropRooms(uid);
     push(uid, { t: 'banned' }); [...(conns.get(uid) || [])].forEach(c => logout(c));
   }
@@ -467,7 +474,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const timeOf = t => { need(Object.hasOwn(TIMES, t), 'Pick a time.'); return t; };
   const authed = {
     logout(u) { store.delSession(this.token); logout(this); return {}; },
-    profile: u => ({ me: me(u), games: store.games(u.id).map(({ line, ...g }) => ({ ...g, replay: !!line })), learned: store.learned(u.id).length, top: store.top(), banned: u.owner ? store.banned() : undefined }),
+    profile: u => ({ me: me(u), games: store.games(u.id).map(({ line, ...g }) => ({ ...g, replay: !!line })), learned: store.learned(u.id).length, top: store.top(), banned: u.owner ? store.banned() : undefined, mods: u.owner ? store.mods() : undefined }),
     style(u, { board, pieces }) { need([board, pieces].every(s => /^[a-z0-9-]{1,24}$/.test(s)), 'Unknown style.'); store.setUser(u.id, { board, pieces }); return {}; },
     deleteAccount(u, { pass }) { need(!u.owner, 'The Drift account cannot be deleted.'); free(u); return verify(String(pass || ''), u.pass).then(ok => { need(ok, 'Wrong password.'); free(u); queue.delete(u.id); dropRooms(u.id); push(u.id, { t: 'bye' }); [...conns.get(u.id) || []].forEach(logout); gone.delete(u.id); store.delUser(u.id); return {}; }); },
     async delPic(u) { await store.delPic(u.id); showPic(u.id); return {}; },
@@ -479,6 +486,18 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       store.setUser(u.id, { nocheat: on ? 0 : 1 });
       if (g) { if (!on) Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} }); show(g); }
       push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
+    },
+    unmod(u, { id }) { need(u.owner, 'Unknown request.'); if (store.user(+id)) setMod(+id, false); return { mods: store.mods() }; },
+    // Moderators can act on the player in front of them, but not on Drift or on
+    // each other. The game is called off, so nobody can win points with it.
+    moderate(u, { game: id, act }) {
+      need(u.mod && !u.owner, 'Unknown request.'); need(['nopic', 'kick', 'ban'].includes(act), 'Unknown request.');
+      const g = game(u, id), p = g.p[g.p.w.uid === u.id ? 'b' : 'w']; need(!p.bot, 'This only works on real players.');
+      const x = store.user(p.uid); need(!x.owner && !x.mod, 'You cannot do this to this player.');
+      if (act === 'nopic') return store.delPic(p.uid).then(() => { showPic(p.uid); return { text: 'The picture is gone.' }; });
+      if (act === 'kick') push(p.uid, { t: 'kicked' });
+      finish(g, null, act === 'kick' ? 'player was kicked' : 'player was banned'); if (act === 'ban') ban(p.uid, u.name);
+      return { text: act === 'kick' ? `${p.name} was kicked.` : `${p.name} is banned. Drift can undo it.` };
     },
     unban(u, { id }) { need(u.owner, 'Unknown request.'); store.setUser(+id, { banned: 0 }); return { banned: store.banned() }; },
 

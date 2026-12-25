@@ -68,6 +68,7 @@ async function sendPicture(file) {
   const r = await fetch(`${window.CHESSIT_SERVER || ''}/pic`, { method: 'POST', headers: { authorization: 'Bearer ' + mem.get('token') }, body }).catch(() => { throw new Error('No connection. Try again.'); });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.err || 'The picture could not be saved. Try again.');
 }
+const title = p => (p.mod ? '<em class="ttl">MOD</em>' : '');
 const botBy = id => coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
@@ -301,7 +302,7 @@ function gameScreen() {
 }
 function drawGame() {
   const g = S.game, o = other(g.you), mine = g.turn === g.you && !g.over;
-  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : g.over ? '' : `<span class="dim">${g.turn === c ? (c === g.you ? 'Your move' : p.bot ? 'Thinking…' : 'Their move') : ''}</span>`}`; };
+  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : g.over ? '' : `<span class="dim">${g.turn === c ? (c === g.you ? 'Your move' : p.bot ? 'Thinking…' : 'Their move') : ''}</span>`}`; };
   who('#op', o); who('#my', g.you);
   const x = g.x || {};
   const old = past();
@@ -346,6 +347,15 @@ function clocks(g = S.game) {
 }
 
 // ---------- Drift's menu (the list comes from the server, only for the owner) ----------
+// Moderators: three buttons, each needs a second tap.
+function drawMod(el) {
+  el.innerHTML = `<section class="panel"><h2>${title({ mod: 1 })}Moderator</h2><div class="row">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="btn sm grow" data-md="${k}">${n}</button>`).join('')}</div><p class="dim">Only for players who misbehave. The game is called off and nobody gets points.</p></section>`;
+  el.firstChild.onclick = e => {
+    const b = e.target.closest('[data-md]'); if (!b) return; const n = b.textContent;
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again'; b.classList.add('go'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = n; b.classList.remove('go'); } }, 3000); return; }
+    quiet(act('moderate', { game: S.game.id, act: b.dataset.md }).then(r => toast(r.text)));
+  };
+}
 // The super small button in the corner, if Drift asked for it in the menu.
 function drawTiny() {
   $('#tiny')?.remove(); if (!S.me?.tiny || S.tab !== 'game' || !S.game || S.game.over) return;
@@ -355,6 +365,7 @@ function drawTiny() {
 const WANT = { own: 'one of your pieces', enemy: 'an enemy piece', empty: 'an empty square', any: 'a piece' };
 function drawCheats() {
   const el = $('#ct'); if (!el) return; drawTiny();
+  if (S.me.mod && !S.me.owner && S.game && !S.game.over && !S.game.players[other(S.game.you)].bot) { drawMod(el); return; }
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
   const x = S.game.x, on = { tiny: x.tiny, keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
@@ -369,7 +380,7 @@ function drawCheats() {
   $('#cq').oninput = e => { G.q = e.target.value; list(); };
   $('.list', el).onclick = e => {
     const b = e.target.closest('.ch'); if (!b) return; const c = S.cheats.find(k => k.id === b.dataset.i);
-    if (c.sure && !b.classList.contains('sure')) { b.classList.add('sure'); b.firstChild.data = 'Tap again to ' + c.name.split(' ')[0].toLowerCase(); setTimeout(() => { if (b.isConnected) { b.classList.remove('sure'); b.firstChild.data = c.name; } }, 3000); return; }
+    if (c.sure && !b.classList.contains('sure')) { b.classList.add('sure'); b.firstChild.data = 'Tap again to do it'; setTimeout(() => { if (b.isConnected) { b.classList.remove('sure'); b.firstChild.data = c.name; } }, 3000); return; }
     if (c.need) { goLive(); G.pick = { c, want: [].concat(c.need), got: [] }; pickTip(); $('#bd').scrollIntoView({ block: 'center', behavior: 'smooth' }); } else useCheat(c, []);
   };
 }
@@ -391,7 +402,7 @@ async function useCheat(c, sq) {
 
 // ---------- watching ----------
 const watchClick = e => { const b = e.target.closest('[data-w]'); if (b) quiet(act('watch', { id: +b.dataset.w })); };
-const gameRows = l => `<div class="less lives">${l.map(g => { const P = p => `<span class="nm">${p.bot ? portrait(botBy(p.bot)) : face(p)}<b>${esc(p.name)}</b><small class="num">${p.elo}</small></span>`; return `<button data-w="${g.id}">${P(g.w)}${P(g.b)}<em>${g.kind === 'tour' ? 'Tournament' : TIMES[g.time]}<br>move ${g.moves}${g.viewers ? ` · ${g.viewers} watching` : ''}</em></button>`; }).join('')}</div>`;
+const gameRows = l => `<div class="less lives">${l.map(g => { const P = p => `<span class="nm">${p.bot ? portrait(botBy(p.bot)) : face(p)}<b>${title(p)}${esc(p.name)}</b><small class="num">${p.elo}</small></span>`; return `<button data-w="${g.id}">${P(g.w)}${P(g.b)}<em>${g.kind === 'tour' ? 'Tournament' : TIMES[g.time]}<br>move ${g.moves}${g.viewers ? ` · ${g.viewers} watching` : ''}</em></button>`; }).join('')}</div>`;
 function watchTab() {
   if (!ONLINE) { view.innerHTML = head('Watch') + soon('Soon you can watch other people play.'); return; }
   const id = seq; let q = '';
@@ -413,7 +424,7 @@ function watching() {
 }
 function drawWatch() {
   const { g, flip, board } = W, low = flip ? 'b' : 'w';
-  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : ''}`; };
+  const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : ''}`; };
   who('#op', other(low)); who('#my', low);
   const old = past(), bd = badge(V.i ?? g.moves.length); board.set(old ? { badge: bd, fen: old.fen, flip, side: null, last: old.last, check: checkAt(old.fen) } : { badge: bd, fen: g.fen, flip, side: low, last: g.last, check: g.check });
   const r = g.over; $('#wt').innerHTML = r ? `<h2>${r.result === 'none' ? 'Game called off' : r.result === 'draw' ? 'Draw' : `${esc(g.players[r.result].name)} won`}</h2><p>${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</p>` : `<h2>You are watching</h2><p class="dim">${g.viewers === 1 ? 'You are the only one watching.' : `${g.viewers} people are watching.`}</p>`;
@@ -425,10 +436,10 @@ let O = null; // the old game
 async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null, moves: O.moves }; go('replay'); V.i = 0; redraw(); rateAll(); }
 function replay() {
   if (!O) { go('profile'); return; }
-  const me = { name: S.me.name, elo: O.elo, pic: S.me.pic }, bot = [...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
+  const me = { name: S.me.name, mod: S.me.mod, elo: O.elo, pic: S.me.pic }, bot = [...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
   view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.style.touchAction = 'auto';
-  const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
+  const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
   redraw = () => {
     const x = past() || V.line.at(-1), mine = O.you, top = (O.flip ? 'w' : 'b');
     who(top === mine ? '#op' : '#my', me, mine); who(top === mine ? '#my' : '#op', foe, other(mine), bot);
@@ -554,7 +565,7 @@ async function cups() {
       const d = new Date(t.start), day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString('en', { weekday: 'long' });
       return `<section class="panel ${t.live ? 'hot' : ''}"><div class="row" style="flex-wrap:nowrap">${CUP}<div><h2>${t.live ? 'Live now' : `${day} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}</h2><p class="${t.live ? '' : 'dim'} num" data-at="${t.live ? t.end : t.start}" data-w="${t.live ? 'Ends' : 'Starts'}"></p></div></div>
       ${t.joined && t.live ? '<p><b>You are in.</b> Your next game starts by itself.</p>' : t.left && t.live ? '<p>You left this tournament. Your points still count.</p>' : ''}<button class="btn full ${t.joined ? '' : 'go'}" data-j="${t.id}" data-in="${t.joined ? 1 : ''}" data-live="${t.live ? 1 : ''}">${t.joined ? 'Leave tournament' : t.left ? 'Join again' : 'Join tournament'}</button>
-      <p class="${t.live ? '' : 'dim'}">${t.count} ${t.count === 1 ? 'player' : 'players'} in. Games are 3 min + 2 s.</p>${t.live && t.count ? `<div class="tbl" style="color:var(--ink)">${t.table.map((r, i) => `<div class="${r.name === S.me.name ? 'you' : ''}"><span class="num">${i + 1}</span><b>${esc(r.name)}</b><span class="dim num" style="color:var(--dim)">${r.elo}</span><b class="num">${r.score}</b></div>`).join('')}</div>` : ''}</section>`;
+      <p class="${t.live ? '' : 'dim'}">${t.count} ${t.count === 1 ? 'player' : 'players'} in. Games are 3 min + 2 s.</p>${t.live && t.count ? `<div class="tbl" style="color:var(--ink)">${t.table.map((r, i) => `<div class="${r.name === S.me.name ? 'you' : ''}"><span class="num">${i + 1}</span><b>${title(r)}${esc(r.name)}</b><span class="dim num" style="color:var(--dim)">${r.elo}</span><b class="num">${r.score}</b></div>`).join('')}</div>` : ''}</section>`;
     }).join('')}</div>${data.past.length ? `<h2 style="margin:24px 0 10px">Last winners</h2><div class="tbl">${data.past.map(p => `<div><span>${p.winner ? '1' : '–'}</span><b>${p.winner ? esc(p.winner) : 'No winner'}</b><span class="dim">${p.id.slice(0, 10)}</span><span class="dim">${p.id.endsWith('1') ? 'first' : 'second'}</span></div>`).join('')}</div>` : ''}`;
     count();
   };
@@ -611,9 +622,9 @@ function styles(tab = 'board') {
 // ---------- profile ----------
 async function profile() {
   const id = seq, m = S.me;
-  view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
+  view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${title(m)}${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -629,11 +640,13 @@ async function profile() {
   let r; try { r = await call('profile'); } catch { return; } if (id !== seq) return;
   $('#p-l').textContent = r.learned;
   const row = g => `<div style="grid-template-columns:52px minmax(0,1fr) auto auto" ${g.replay ? `data-g="${g.at}" role="button" tabindex="0" aria-label="Replay the game against ${esc(g.opp)}"` : ''}><span style="color:${{ win: 'var(--ok)', loss: '#f0907f', draw: 'var(--dim)' }[g.result]}">${{ win: 'Win', loss: 'Loss', draw: 'Draw' }[g.result]}</span><b>${esc(g.opp)}${g.replay ? '<small>Replay</small>' : ''}</b><span class="dim num">${g.oppElo}</span><span class="num">${g.delta > 0 ? '+' : ''}${g.delta || '0'}</span></div>`;
-  $('#p1').innerHTML = `<h2>Last games</h2>${r.games.length ? `<div class="tbl">${r.games.map(row).join('')}</div>` : '<p class="dim">Your games show up here after you finish one.</p>'}${r.top.length ? `<h2>Top players</h2><div class="tbl">${r.top.map((u, i) => `<div class="${u.name === m.name ? 'you' : ''}"><span class="num">${i + 1}</span><b class="nm">${face(u)}${esc(u.name)}</b><span class="dim">streak ${u.streak}</span><b class="num">${u.elo}</b></div>`).join('')}</div>` : ''}`;
+  $('#p1').innerHTML = `<h2>Last games</h2>${r.games.length ? `<div class="tbl">${r.games.map(row).join('')}</div>` : '<p class="dim">Your games show up here after you finish one.</p>'}${r.top.length ? `<h2>Top players</h2><div class="tbl">${r.top.map((u, i) => `<div class="${u.name === m.name ? 'you' : ''}"><span class="num">${i + 1}</span><b class="nm">${face(u)}${title(u)}${esc(u.name)}</b><span class="dim">streak ${u.streak}</span><b class="num">${u.elo}</b></div>`).join('')}</div>` : ''}`;
   $('#p1').onclick = e => { const x = e.target.closest('[data-g]'); if (x) openOld(+x.dataset.g); };
   $('#p1').onkeydown = e => { if (e.key === 'Enter' && e.target.dataset.g) openOld(+e.target.dataset.g); };
-  const bans = l => { const el = $('#bans'); if (!el) return; el.innerHTML = `<h2 style="margin-bottom:10px">Banned players</h2>${l.length ? l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(u.name)}</b><button class="btn sm" data-u="${u.id}">Unban</button></div>`).join('') : '<p class="dim">Nobody is banned.</p>'}`; el.onclick = e => { const b = e.target.closest('[data-u]'); if (b) quiet(act('unban', { id: +b.dataset.u }).then(x => bans(x.banned))); }; };
+  const bans = l => { const el = $('#bans'); if (!el) return; el.innerHTML = `<h2 style="margin-bottom:10px">Banned players</h2>${l.length ? l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(u.name)}${u.by ? `<br><span class="dim" style="font-weight:500;font-size:14px">banned by ${esc(u.by)}</span>` : ''}</b><button class="btn sm" data-u="${u.id}">Unban</button></div>`).join('') : '<p class="dim">Nobody is banned.</p>'}`; el.onclick = e => { const b = e.target.closest('[data-u]'); if (b) quiet(act('unban', { id: +b.dataset.u }).then(x => bans(x.banned))); }; };
   if (r.banned) bans(r.banned);
+  const mods = l => { const el = $('#mods'); el.innerHTML = `<h2 style="margin-bottom:10px">Moderators</h2>${l.length ? l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${title({ mod: 1 })}${esc(u.name)}</b><button class="btn sm" data-u="${u.id}">Remove</button></div>`).join('') : '<p class="dim">Nobody yet. Use the cheat “Make moderator” while you play somebody.</p>'}`; el.onclick = e => { const b = e.target.closest('[data-u]'); if (b) quiet(act('unmod', { id: +b.dataset.u }).then(x => mods(x.mods))); }; };
+  if (r.mods) mods(r.mods);
 }
 
 // ---------- messages from the server ----------
@@ -663,6 +676,7 @@ net.on = m => {
     rateLive(m); if (m.over && !old.over && S.tab === 'game') setTimeout(rateAll, 0);
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
+  } else if (m.t === 'mod') { toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'kicked') toast('You were removed from this game.');
   else if (m.t === 'banned') signOut('This account is banned.');
   else if (m.t === 'bye') signOut('Your account is deleted.');

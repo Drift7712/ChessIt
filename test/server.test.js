@@ -258,6 +258,19 @@ test('the small button is only for Drift', async () => {
   await d.cheat('tiny'); assert.equal(d.me().tiny, false); await d.cheat('win'); assert.equal(b.me().tiny, undefined); assert.ok(!JSON.stringify(b.got).includes('tiny'));
 });
 
+test('moderators', async () => {
+  const w = setup(), d = await w.user('Drift'), m = await w.user('Mia'), b = await w.user('Bob'), n = await w.user('Nino');
+  await assert.rejects(m.call('moderate', { game: 1, act: 'ban' }), /Unknown/);
+  await w.match(d, m); await d.cheat('mod'); assert.ok(m.got.some(x => x.t === 'mod' && x.on)); assert.equal(m.me().mod, true); assert.equal(d.g().players.b.mod, true); assert.equal(m.g().x, undefined);
+  await assert.rejects(m.cheat('win'), /Unknown/); await assert.rejects(m.call('moderate', { game: m.g().id, act: 'ban' }), /cannot/); await assert.rejects(m.call('unmod', { id: 1 }), /Unknown/); await d.cheat('leave');
+  const elo = x => w.store.userByName(x).elo, old = elo('Mia');
+  await w.match(m, b); await m.call('moderate', { game: m.g().id, act: 'kick' }); assert.ok(b.got.some(x => x.t === 'kicked')); assert.equal(m.g().over.result, 'none'); assert.equal(elo('Mia'), old); assert.equal(elo('Bob'), 500);
+  await w.match(m, b); await m.call('moderate', { game: m.g().id, act: 'ban' }); await assert.rejects(w.conn().call('login', { name: 'Bob', pass: 'password1' }), /banned/);
+  const p = await d.call('profile'); assert.equal(p.banned[0].by, 'Mia'); assert.equal(p.mods[0].name, 'Mia'); assert.equal((await n.call('profile')).mods, undefined);
+  await w.match(d, n); await d.cheat('mod'); await d.cheat('leave'); await w.match(m, n); await assert.rejects(m.call('moderate', { game: m.g().id, act: 'kick' }), /cannot/); await m.call('resign', { game: m.g().id });
+  await d.call('unmod', { id: p.mods[0].id }); assert.equal(m.me().mod, false); assert.equal((await d.call('profile')).mods.length, 1);
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

@@ -78,6 +78,10 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 `tools/lessons.txt` lists every lesson: name, side, player and idea. After a change, download `a.tsv` to `e.tsv` from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) and run `node tools/build-lessons.mjs <that folder>`. It stops if a name or move is wrong.
 
+## Moderators
+
+Drift makes somebody a moderator with the cheat "Make moderator" and can undo it in the profile. Moderators have the title MOD and can kick, ban or remove the picture of the player they are playing, but not of Drift or of another moderator. They do not get the cheats.
+
 ## Code
 
 `server/core.js` game rules, matches, tournaments · `server/cheats.js` Drift's menu (never sent to other players) · `server/engines.js` bots · `public/js/chess.js` chess rules · `public/js/boards.js`, `pieces.js`, `fx.js` styles.
