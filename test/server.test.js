@@ -286,9 +286,23 @@ test('lessons with a real coach', async () => {
   await c.call('lessonDraw', { arrows: ['g1f3'] }); assert.deepEqual(L(s).arrows, ['g1f3']); await assert.rejects(c.call('lessonDraw', { arrows: ['<b>'] }), /arrow/); await assert.rejects(s.call('lessonBack'), /Only the coach/); await c.call('lessonBack'); assert.equal(L(s).moves.length, 1);
   await s.call('lessonSay', { i: 0 }); assert.equal(L(c).said.text, 'Hello!'); await assert.rejects(s.call('lessonSay', { i: 'my number' }), /Unknown/);
   await assert.rejects(s.call('signal', { data: 1 }), /with a code/); await assert.rejects(s.call('bot', { id: 1 }), /End your lesson/); await assert.rejects(o.call('lessonMove', { m: 'e2e4' }), /over/);
+  await assert.rejects(c.call('lessonText', { text: 'hi' }), /with a code/);
   await s.call('lessonEnd'); assert.ok(c.got.some(m => m.t === 'lessonEnd'));
   const { code } = await c.call('lessonHost'); await o.call('lessonJoin', { code: code.toLowerCase() }); assert.equal(L(o).friends, true); await o.call('signal', { data: { hi: 1 } }); assert.deepEqual(c.got.findLast(m => m.t === 'signal').data, { hi: 1 }); assert.ok(!s.got.some(m => m.t === 'signal'));
+  await c.call('lessonText', { text: '  Watch the   <b>knight</b> ' }); assert.equal(L(o).chat.at(-1).text, 'Watch the <b>knight</b>'); await assert.rejects(c.call('lessonText', { text: '  ' }), /Type something/); await c.call('lessonText', { text: 'x'.repeat(999) }); assert.equal(L(o).said.text.length, 300);
   w.core.close(o); w.t += 61e3; w.core.tick(); assert.match(c.got.findLast(m => m.t === 'lessonEnd').why, /left/);
+});
+
+test('the menu of moderators while they coach', async () => {
+  const w = setup(), d = await w.user('Drift'), m = await w.user('Mia'), s = await w.user('Sam'), n = await w.user('Nino'), L = x => x.got.findLast(q => q.t === 'lesson');
+  const start = async (a, b) => { const { code } = await a.call('lessonHost'); await b.call('lessonJoin', { code }); };
+  await start(m, s); assert.equal((await m.call('lessonPowers')).cheats, null); await assert.rejects(m.call('lessonCheat', { id: 'best' }), /Unknown/); await d.call('makeMod', { name: 'Mia' });
+  const list = (await m.call('lessonPowers')).cheats; assert.ok(list.length > 25); assert.ok(!list.some(c => ['win', 'ban', 'e500', 'mod', 'tiny', 'free'].includes(c.id))); assert.equal((await s.call('lessonPowers')).cheats, null); await assert.rejects(s.call('lessonCheat', { id: 'best' }), /Only the coach/);
+  s.got.length = 0; assert.equal((await m.call('lessonCheat', { id: 'best' })).arrows.length, 1); assert.equal(s.got.length, 0); // a hint is only for the coach
+  await m.call('lessonCheat', { id: 'sq', sq: ['e4'] }); assert.match(L(s).fen, /4Q3/); await assert.rejects(m.call('lessonCheat', { id: 'del', sq: ['e8'] }), /king/); await assert.rejects(m.call('lessonCheat', { id: 'win' }), /Unknown/); await m.call('lessonBack'); assert.equal(L(s).fen, START);
+  for (const c of list.filter(c => !c.need)) { await m.call('lessonBoard', {}); try { await m.call('lessonCheat', { id: c.id }); } catch (e) { assert.doesNotMatch(e.message, /went wrong|undefined/, c.id); } assert.match(L(s).fen.split(' ')[0], /K/); assert.match(L(s).fen.split(' ')[0], /k/); }
+  await m.call('lessonModerate', { act: 'kick' }); assert.ok(s.got.some(x => x.t === 'lessonEnd')); await start(m, d); await assert.rejects(m.call('lessonModerate', { act: 'ban' }), /cannot/); await m.call('lessonEnd');
+  await start(d, n); assert.ok((await d.call('lessonPowers')).cheats); await d.call('cheats', { on: false }); assert.equal((await d.call('lessonPowers')).cheats, null);
 });
 
 test('Drift: kick and ban', async () => {

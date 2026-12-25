@@ -80,7 +80,7 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 ## Lessons with real players
 
-Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other can only use ready-made sentences (`public/js/phrases.js`). Microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. Without a TURN server, voice and screen do not work on some strict networks.
+Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other can only use ready-made sentences (`public/js/phrases.js`). Typing, microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. Without a TURN server, voice and screen do not work on some strict networks.
 
 ## Moderators
 

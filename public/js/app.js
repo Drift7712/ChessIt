@@ -497,7 +497,7 @@ function coachTab() {
   };
   const own = () => {
     $('#c-c').innerHTML = code ? `<h2>Lesson code</h2><p class="code">${code}</p><p class="dim">Send it to your student. The lesson starts when they join.</p><button class="btn full" id="c-un">Cancel</button>`
-      : `<h2>With somebody you know</h2><p class="dim">Here you can also use the <b>microphone</b> and share your <b>screen</b>. The coach makes the code.</p><button class="btn full" id="c-mk">I am the coach: make a code</button><form class="row" id="c-f"><input class="grow" id="c-code" style="flex:1 1 130px;width:auto;text-transform:uppercase" placeholder="Code of your coach" aria-label="Lesson code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn sky">Join</button></form>`;
+      : `<h2>With somebody you know</h2><p class="dim">Here you can also <b>type</b>, use the <b>microphone</b> and share your <b>screen</b>. The coach makes the code.</p><button class="btn full" id="c-mk">I am the coach: make a code</button><form class="row" id="c-f"><input class="grow" id="c-code" style="flex:1 1 130px;width:auto;text-transform:uppercase" placeholder="Code of your coach" aria-label="Lesson code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn sky">Join</button></form>`;
     if (code) $('#c-un').onclick = () => { code = null; quiet(call('lessonUnhost')); own(); };
     else { $('#c-mk').onclick = () => quiet(act('lessonHost').then(r => { code = r.code; if (id === seq) own(); })); $('#c-f').onsubmit = e => { e.preventDefault(); quiet(act('lessonJoin', { code: $('#c-code').value })); }; }
   };
@@ -512,20 +512,24 @@ function coachTab() {
 function lessonTab() {
   if (!T) { go('coaches'); return; }
   const m = T.m, co = m.role === 'coach';
-  view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><p class="tip" id="t-s" hidden></p><section class="panel" id="t-v" hidden><video autoplay playsinline muted></video><button class="btn sm full" id="t-full">Make it big</button></section>${m.friends ? '<section class="panel" id="t-t"></section>' : ''}${co ? '<section class="panel" id="t-c"></section>' : ''}<section class="panel"><h3>Say something</h3><div class="row say2">${PHRASES.map((p, i) => `<button class="btn sm" data-say="${i}">${p}</button>`).join('')}</div></section><div class="mv" id="t-m"></div><div class="row"><button class="btn grow" id="t-p" aria-pressed="false">Draw an arrow</button><button class="btn grow" id="t-f">Turn the board</button><button class="btn grow" id="t-x">End the lesson</button></div></div></div>`;
-  T.board = mkBoard($('#bd'), { move: (a, b, p) => { act('lessonMove', { m: a + b + p }).catch(() => T?.board.reset()); }, draw: l => quiet(call('lessonDraw', { arrows: l })), penDone: () => { $('#t-p').setAttribute('aria-pressed', false); $('#t-p').textContent = 'Draw an arrow'; } });
+  view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><p class="tip" id="t-s" hidden></p><section class="panel" id="t-v" hidden><video autoplay playsinline muted></video><button class="btn sm full" id="t-full">Make it big</button></section>${m.friends ? '<section class="panel" id="t-t"></section>' : ''}${co ? '<section class="panel" id="t-c"></section><div id="t-w"></div>' : ''}<section class="panel"><h3>Say something</h3><div class="chat" id="t-l" role="log" hidden></div>${m.friends ? '<form class="row" id="t-w2" style="flex-wrap:nowrap"><input class="grow" id="t-i" placeholder="Type a message" aria-label="Type a message" maxlength="300" autocomplete="off"><button class="btn sky">Send</button></form>' : ''}<div class="row say2">${PHRASES.map((p, i) => `<button class="btn sm" data-say="${i}">${p}</button>`).join('')}</div></section><div class="mv" id="t-m"></div><div class="row"><button class="btn grow" id="t-p" aria-pressed="false">Draw an arrow</button><button class="btn grow" id="t-f">Turn the board</button><button class="btn grow" id="t-x">End the lesson</button></div></div></div>`;
+  T.board = mkBoard($('#bd'), { pick: q => { const p = T.pick; if (!p) return; p.got.push(q); if (p.got.length < p.want.length) { drawPowers(); return; } T.pick = null; drawLesson(); lessonPower(p.c, p.got); }, move: (a, b, p) => { act('lessonMove', { m: a + b + p }).catch(() => T?.board.reset()); }, draw: l => quiet(call('lessonDraw', { arrows: l })), penDone: () => { $('#t-p').setAttribute('aria-pressed', false); $('#t-p').textContent = 'Draw an arrow'; } });
   $('.say2').onclick = e => { const b = e.target.closest('[data-say]'); if (b) quiet(act('lessonSay', { i: +b.dataset.say })); };
+  if ($('#t-w2')) $('#t-w2').onsubmit = e => { e.preventDefault(); const i = $('#t-i'), text = i.value.trim(); if (!text) return; i.value = ''; act('lessonText', { text }).catch(() => { i.value = text; }); };
   $('#t-p').onclick = () => { T.board.pen = !T.board.pen; $('#t-p').setAttribute('aria-pressed', T.board.pen); $('#t-p').textContent = T.board.pen ? 'Now drag over the board' : 'Draw an arrow'; };
   $('#t-f').onclick = () => { T.flip = !T.flip; drawLesson(); };
   $('#t-x').onclick = () => ask('<div class="stack"><h2>End the lesson?</h2><div class="row"><button class="btn go grow" id="y">End it</button><button class="btn grow" data-x>Go on</button></div></div>', () => { $('#y').onclick = () => { dlg.close(); quiet(act('lessonEnd')); }; });
   $('#t-full').onclick = () => $('#t-v video').requestFullscreen?.().catch(() => {});
-  drawLesson(); drawTalk();
+  drawLesson(); drawTalk(); if (co) call('lessonPowers').then(r => { if (T) { T.powers = r.cheats; drawPowers(); } }, () => {});
 }
 function drawLesson() {
   const m = T.m, turn = m.fen.split(' ')[1], low = m.role, who = (el, r) => { const p = m[r]; $(el).innerHTML = `${face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${r === 'coach' ? 'Coach' : 'Student'}${r !== m.role && !m.here ? ' · disconnected' : ''}</small></div>`; };
   who('#op', low === 'coach' ? 'student' : 'coach'); who('#my', low);
-  T.board.set({ fen: m.fen, flip: !!T.flip, side: turn, active: m.legal.length > 0, legal: m.legal, last: m.last, check: m.check, arrows: m.arrows.filter(a => a.slice(0, 2) !== a.slice(2)), marks: m.arrows.filter(a => a.slice(0, 2) === a.slice(2)).map(a => a.slice(0, 2)) });
+  if (T.fen !== m.fen) T.hint = null; const h = T.hint; // hints of the coach's own menu are never sent to the student
+  T.board.set({ pick: !!T.pick, picked: T.pick?.got, fen: m.fen, flip: !!T.flip, side: turn, active: m.legal.length > 0, legal: m.legal, last: m.last, check: m.check, arrows: [...m.arrows.filter(a => a.slice(0, 2) !== a.slice(2)), ...h?.arrows || []], marks: [...m.arrows.filter(a => a.slice(0, 2) === a.slice(2)).map(a => a.slice(0, 2)), ...h?.marks || []] });
   if (T.fen !== m.fen) { T.board.own = []; T.board.marks(); if (T.fen) beep('move'); T.fen = m.fen; }
+  if (T.turn !== turn) { T.turn = turn; if (T.powers) drawPowers(); }
+  const log = $('#t-l'); if (m.chat.length && log.dataset.n !== String(m.said?.n)) { log.dataset.n = m.said?.n; log.hidden = false; log.innerHTML = m.chat.map(c => `<p class="${c.by === S.me.name ? 'mine' : ''}"><b>${esc(c.by)}</b> ${esc(c.text)}</p>`).join(''); log.scrollTop = 1e6; }
   if (m.said && m.said.n !== T.said) { T.said = m.said.n; $('#t-s').hidden = false; $('#t-s').textContent = `${m.said.by}: ${m.said.text}`; }
   $('#t-m').innerHTML = m.moves.length ? m.moves.map((x, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === m.moves.length - 1 ? 'now' : ''}">${esc(x)}</span>`).join('') : `<p class="dim">${m.role === 'coach' ? 'Move the pieces of both colours to show something.' : m.may ? 'Your coach lets you move now.' : 'Watch your coach.'}</p>`; $('#t-m').scrollTop = 1e6;
   const c = $('#t-c'); if (c) {
@@ -534,21 +538,53 @@ function drawLesson() {
     c.onclick = e => { const k = e.target.closest('[data-lc]')?.dataset.lc; if (k === 'back') quiet(act('lessonBack')); if (k === 'new') quiet(act('lessonBoard', {})); if (k === 'own') quiet(call('boards').then(r => ask(`<div class="stack"><h2>Your boards</h2>${r.boards.length ? r.boards.map((b, i) => `<button class="btn full" data-bi="${i}">${esc(b.name)}</button>`).join('') : '<p>You have no boards yet. Make them in the Editor.</p>'}<button class="btn full" data-x>Close</button></div>`, d => { d.onclick = x => { const b = x.target.closest('[data-bi]'); if (b) { d.close(); quiet(act('lessonBoard', { fen: r.boards[b.dataset.bi].fen })); } }; }))); };
   }
 }
+// The menu of Drift and moderators while they coach. When a window is shared it
+// leaves this page, because the student could see it here. It goes to a small
+// window of its own, and hints become text there instead of arrows on the board.
+const hideMenu = () => !!T?.talk?.screen && T.talk.surface !== 'browser';
+async function lessonPower(c, sq) {
+  const say = t => { if (hideMenu()) { T.note = t; drawPowers(); } else toast(t); }, fen = T.m.fen;
+  try {
+    const r = await call('lessonCheat', { id: c.id, sq }); if (!T) return; const list = r.arrows?.map(a => sanOf(fen, a)).join(', ') || r.marks?.join(', ');
+    if (hideMenu()) say(list || r.text || `${c.name}: done`); else { T.hint = r.arrows || r.marks ? { arrows: r.arrows, marks: r.marks } : null; if (S.tab === 'lesson') drawLesson(); say(r.text || `${c.name}: done`); }
+  } catch (e) { say(e.message); }
+}
+function drawPowers() {
+  const el = $('#t-w'); if (!el || !T) return; const hide = hideMenu();
+  if (!T.powers) { el.innerHTML = ''; return; }
+  if (!hide) { T.win?.close(); T.win = null; }
+  if (hide && T.hint) { T.hint = null; drawLesson(); }
+  if (hide && (!T.win || T.win.closed)) { el.innerHTML = '<button class="btn sm full" id="t-o">Open my window</button>'; $('#t-o').onclick = () => {
+    const w = T.win = window.open('', 'chessit-coach', 'popup,width=380,height=640'); if (!w) { toast('Allow pop-ups for this site first.'); return; }
+    w.document.title = 'ChessIt'; w.document.head.innerHTML = `<link rel="stylesheet" href="${new URL('css/app.css', location.href)}">`; w.document.body.style.cssText = 'padding:12px;height:auto'; drawPowers();
+  }; return; }
+  if (hide) el.innerHTML = '';
+  const box = hide ? T.win.document.body : el, p = T.pick, turn = T.m.fen.split(' ')[1] === 'w' ? 'White' : 'Black', top = $('.list', box)?.scrollTop || 0;
+  box.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">${S.me.owner ? 'Cheats' : 'Moderator'}</h2><span class="dim">Only you see this</span></div>${p ? `<div class="tip"><span>${esc(p.c.name)}: tap ${WANT[p.want[p.got.length]]}</span><button class="btn sm" data-no>Cancel</button></div>` : ''}${hide && T.note ? `<div class="tip"><span>${esc(T.note)}</span></div>` : ''}<p class="dim">“Your” pieces are the ones of the side to move: ${turn}.</p><div class="list">${[...new Set(T.powers.map(c => c.group))].map(k => `<div><h3>${k}</h3><div class="cg">${T.powers.filter(c => c.group === k).map(c => `<button class="ch" data-i="${c.id}">${esc(c.name)}${c.info ? `<span>${esc(c.info)}</span>` : ''}</button>`).join('')}</div></div>`).join('')}<div><h3>Student</h3><div class="cg">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="ch" data-md="${k}">${n}</button>`).join('')}</div></div></div></div>`;
+  $('.list', box).scrollTop = top;
+  box.onclick = e => {
+    if (e.target.closest('[data-no]')) { T.pick = null; drawPowers(); drawLesson(); return; }
+    const md = e.target.closest('[data-md]'), b = e.target.closest('[data-i]');
+    if (md) { if (!md.dataset.sure) { md.dataset.sure = 1; md.classList.add('sure'); md.textContent = 'Tap again'; return; } T.win?.close(); quiet(act('lessonModerate', { act: md.dataset.md }).then(r => toast(r.text))); return; }
+    if (!b) return; const c = T.powers.find(x => x.id === b.dataset.i);
+    if (c.need) { T.pick = { c, want: [].concat(c.need), got: [] }; drawPowers(); drawLesson(); } else lessonPower(c, []);
+  };
+}
 function drawTalk() {
   const el = $('#t-t'); if (!el || !T) return; const t = T.talk, share = !!navigator.mediaDevices?.getDisplayMedia, other = T.m[T.m.role === 'coach' ? 'student' : 'coach'].name;
   el.innerHTML = `<h3>Microphone and screen</h3><div class="row"><button class="btn sm grow ${t?.mic ? 'go' : ''}" id="t-mic">${t?.mic ? 'Microphone is on' : 'Turn on microphone'}</button>${share ? `<button class="btn sm grow ${t?.screen ? 'go' : ''}" id="t-scr">${t?.screen ? 'Stop sharing screen' : 'Share my screen'}</button>` : ''}</div>${t?.blocked ? '<button class="btn sky full" id="t-hear">Tap to hear</button>' : ''}<p class="dim">${t?.state === 'failed' ? 'The connection does not work on this network. Try another wifi.' : t?.heard ? `You can hear ${esc(other)}.` : 'Only turn these on with somebody you really know. Everything on a shared screen can be seen.'}</p>`;
-  const go2 = k => { T.talk ||= newTalk(); T.talk.toggle(k).catch(e => toast(e.name === 'NotAllowedError' ? (k === 'mic' ? 'Your browser does not allow the microphone.' : 'Screen sharing was stopped.') : 'This does not work on this device.')); };
+  const go2 = k => { T.talk ||= newTalk(); T.talk.toggle(k).catch(e => toast(e.name === 'NotAllowedError' ? (k === 'mic' ? 'Your browser does not allow the microphone.' : 'Screen sharing was stopped.') : /tab or one window/.test(e.message) ? e.message : 'This does not work on this device.')); };
   $('#t-mic').onclick = () => go2('mic'); if ($('#t-scr')) $('#t-scr').onclick = () => go2('screen'); if ($('#t-hear')) $('#t-hear').onclick = () => t.hear();
   const v = $('#t-v'), vid = $('video', v); v.hidden = !t?.seen; if (vid.srcObject !== (t?.seen || null)) { vid.srcObject = t?.seen || null; if (t?.seen) vid.play().catch(() => {}); }
 }
-const newTalk = () => new Talk(T.m.role === 'student', data => quiet(call('signal', { data })), { change: () => { if (S.tab === 'lesson') drawTalk(); } });
+const newTalk = () => new Talk(T.m.role === 'student', data => quiet(call('signal', { data })), { careful: () => !!T?.powers, change: () => { if (S.tab === 'lesson') { drawTalk(); if (hideMenu() !== T?.wasHid) { T.wasHid = hideMenu(); drawPowers(); } } } });
 function lessonNews(m) {
   if (m.t === 'ask') { beep('start'); ask(`<div class="stack"><h2>Somebody wants a lesson</h2><div class="chosen" style="grid-template-columns:60px 1fr;min-height:0">${face(m.from)}<div><b>${title(m.from)}${esc(m.from.name)}</b><br><span class="elo num">${m.from.elo} ELO</span></div></div><div class="row"><button class="btn go grow" id="y">Start the lesson</button><button class="btn grow" id="n">No time now</button></div></div>`, () => { const say = yes => { dlg.close(); quiet(act('answerAsk', { name: m.from.name, yes })); }; $('#y').onclick = () => say(true); $('#n').onclick = () => say(false); }); }
   if (m.t === 'askGone' && $('#n')) dlg.close();
   if (m.t === 'askEnd') { toast(m.why); if (S.tab === 'coaches') go('coaches'); }
   if (m.t === 'lesson') { const fresh = T?.m.id !== m.id; if (fresh) { T?.talk?.close(); T = { m }; S.queue = S.room = null; if (dlg.open) dlg.close(); beep('start'); go('lesson'); } else { T.m = m; if (S.tab === 'lesson') drawLesson(); } }
   if (m.t === 'signal' && T?.m.friends) { T.talk ||= newTalk(); T.talk.take(m.data); }
-  if (m.t === 'lessonEnd') { T?.talk?.close(); T = null; toast(m.why); if (S.tab === 'lesson') go('coaches'); }
+  if (m.t === 'lessonEnd') { T?.win?.close(); T?.talk?.close(); T = null; toast(m.why); if (S.tab === 'lesson') go('coaches'); }
 }
 
 // ---------- learn ----------

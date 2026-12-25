@@ -31,8 +31,12 @@ export class Talk {
   }
   async toggle(kind) { // 'mic' or 'screen'
     if (this[kind]) { const { track, sender } = this[kind]; track.stop(); this.pc.removeTrack(sender); this[kind] = null; this.on.change(); return; }
-    const s = kind === 'mic' ? await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) : await navigator.mediaDevices.getDisplayMedia({ video: true });
+    const s = kind === 'mic' ? await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) : await navigator.mediaDevices.getDisplayMedia({ video: true, ...(this.on.careful?.() ? { selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude' } : {}) });
     const track = s.getTracks()[0]; if (this.closed) { track.stop(); return; }
+    if (kind === 'screen') { // what is shared: 'browser' (a tab), 'window' or 'monitor' (everything)
+      this.surface = track.getSettings().displaySurface || 'monitor';
+      if (this.surface === 'monitor' && this.on.careful?.()) { track.stop(); throw new Error('Pick one tab or one window. Your student would see your menu on the whole screen.'); }
+    }
     this[kind] = { track, sender: this.open().addTrack(track, s) };
     track.onended = () => { if (this[kind]?.track === track) this.toggle(kind); }; this.on.change(); // "Stop sharing" in the browser
   }
