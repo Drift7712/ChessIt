@@ -274,14 +274,10 @@ function clocks(g = S.game) {
 const WANT = { own: 'one of your pieces', enemy: 'an enemy piece', empty: 'an empty square', any: 'a piece' };
 function drawCheats() {
   const el = $('#ct'); if (!el) return;
-  if (S.cheats && S.me.cheats === false && S.game && !S.game.over) { // switched off: one small button to get them back
-    el.innerHTML = '<button class="btn sm full" id="c-on">Turn cheats on</button>'; $('#c-on').onclick = () => quiet(act('cheats', { on: true })); return;
-  }
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
   const x = S.game.x, on = { keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
-  el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="c-off">Turn off</button><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
-  $('#c-off').onclick = () => { G.pick = null; pickTip(); quiet(act('cheats', { on: false }).then(() => toast('Cheats are off. You play fair now.'))); };
+  el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
   $('#tg').onclick = () => { G.open = !G.open; mem.set('menu', G.open); drawCheats(); };
   if (!G.open) return;
   const list = () => {
@@ -525,7 +521,7 @@ async function profile() {
     try { await sendPicture(f); toast('Everybody you play can see it now'); } catch (x) { toast(x.message); if ($('#pf-f')) { $('#pf-f').disabled = false; $('#pf-f').value = ''; } }
   };
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
-  if (m.owner) onSeg(view, 'cht', v => quiet(act('cheats', { on: v === '1' })));
+  if (m.owner) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
   $('#lo').onclick = () => { quiet(call('logout')); signOut(); };
   if ($('#da')) $('#da').onclick = () => ask('<form class="stack" id="df"><h2>Delete your account?</h2><p>Your ELO, streak, cups and boards are gone for good.</p><label>Your password<input id="d-pass" type="password" autocomplete="current-password" required></label><div class="row"><button class="btn go grow">Delete account</button><button type="button" class="btn grow" data-x>Keep it</button></div></form>', () => { $('#df').onsubmit = e => { e.preventDefault(); quiet(act('deleteAccount', { pass: $('#d-pass').value })); }; });
@@ -547,7 +543,7 @@ net.on = m => {
     call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
   else if (m.t === 'watch') { const old = W?.g; m.got = Date.now(); if (S.tab === 'watching' && old?.id === m.id) { W.g = m; if (m.fen !== old.fen) beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); drawWatch(); } else if (!old || old.id !== m.id || !m.over) { W = { g: m, flip: false }; go('watching'); } }
-  else if (m.t === 'me') { const pic = S.me?.pic, ch = S.me?.cheats; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); if (S.tab === 'game' && ch !== m.me.cheats) { G.arrows = G.marks = null; drawGame(); drawCheats(); } }
+  else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
   else if (m.t === 'game') {
     const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; const keep = m.legal; S.game = m;
     if (m.over && G) G.arrows = G.marks = G.pick = null;

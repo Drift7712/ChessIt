@@ -456,12 +456,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     style(u, { board, pieces }) { need([board, pieces].every(s => /^[a-z0-9-]{1,24}$/.test(s)), 'Unknown style.'); store.setUser(u.id, { board, pieces }); return {}; },
     deleteAccount(u, { pass }) { need(!u.owner, 'The Drift account cannot be deleted.'); free(u); return verify(String(pass || ''), u.pass).then(ok => { need(ok, 'Wrong password.'); free(u); queue.delete(u.id); dropRooms(u.id); push(u.id, { t: 'bye' }); [...conns.get(u.id) || []].forEach(logout); gone.delete(u.id); store.delUser(u.id); return {}; }); },
     async delPic(u) { await store.delPic(u.id); showPic(u.id); return {}; },
-    // Drift can switch the cheats off to play fair, and on again at any moment.
+    // Drift can switch the cheats off to play fair. Only between games, from the profile.
     cheats(u, { on }) {
-      need(u.owner, 'Unknown request.'); store.setUser(u.id, { nocheat: on ? 0 : 1 });
-      const g = inGame.get(u.id);
-      if (g && !g.over) { settle(g); if (!on) Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} }); show(g); }
-      push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
+      need(u.owner, 'Unknown request.'); free(u);
+      store.setUser(u.id, { nocheat: on ? 0 : 1 }); push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
     },
     unban(u, { id }) { need(u.owner, 'Unknown request.'); store.setUser(+id, { banned: 0 }); return { banned: store.banned() }; },
 
