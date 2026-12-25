@@ -85,8 +85,9 @@ dialog::backdrop{background:#050a07b8}
 .tip{background:var(--gold);color:#201802;border-radius:8px;padding:10px 14px;font-weight:700;display:flex;gap:10px;align-items:center;justify-content:space-between}.tip .btn{color:var(--ink)}
 
 /* learn */
+.film{display:grid;grid-template-columns:1fr 1fr 2fr 1fr 1fr;gap:6px}.film .btn{padding:0;min-width:0}.film .btn:not([data-st=play]){font-size:20px}.mv [data-st]{cursor:pointer}[data-g]{cursor:pointer}.tbl b small{margin-left:9px;color:var(--acc);font-weight:700}
 .more svg{width:22px;height:22px;fill:currentColor;flex:none}.lives{margin-top:0}.lives button{gap:7px 12px}.lives .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lives .nm small{color:var(--acc);font-weight:700}.lives .por{width:28px;border-radius:5px}.lives em{text-align:right;line-height:1.4}
-@media(max-width:899px){.side:has(#z-s)>.panel{order:-1}#nav .wide{display:none}}
+@media(max-width:899px){.side>#st{order:-1}.side:has(#z-s)>.panel{order:-1}#nav .wide{display:none}}
 .star{display:grid;grid-template-columns:64px 1fr;gap:0 14px;align-items:center;text-align:left;width:100%;background:var(--s1);border:1px solid var(--acc);border-radius:10px;padding:12px;margin-bottom:10px;line-height:1.35}.star .por{grid-row:span 2}.star b{font-size:20px;font-weight:800;align-self:end}.star span{color:var(--dim);font-size:15px;align-self:start}
 .bar{height:8px;border-radius:4px;background:var(--s2);overflow:hidden;margin-bottom:16px}.bar i{display:block;height:100%;background:var(--acc)}
 .coaches{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}.coach{display:grid;grid-template-columns:52px 1fr;gap:0 11px;align-items:center;text-align:left;background:var(--s1);border:1px solid var(--line);border-radius:10px;padding:9px;line-height:1.25;align-content:center}.coach .por{grid-row:span 3;width:52px}.coach span{font-size:14px;color:var(--dim)}.coach small{font-size:13px;color:var(--acc);font-weight:700}.coach[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}

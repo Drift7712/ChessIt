@@ -79,7 +79,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     boards: uid => users.get(uid).boards.map(b => ({ ...b })),
     addBoard(uid, name, fen) { edit(uid).boards.unshift({ id: Date.now() * 10 + crypto.randomInt(10), name, fen }); },
     delBoard(uid, id) { const u = edit(uid); u.boards = u.boards.filter(b => b.id !== id); },
-    addGame(uid, g) { const u = edit(uid); u.games = [{ opp: g.opp, oppElo: g.oppElo, kind: g.kind, result: g.result, delta: g.delta, at: Date.now() }, ...u.games].slice(0, 15); },
+    addGame(uid, g) { const u = edit(uid); u.games = [{ opp: g.opp, oppElo: g.oppElo, kind: g.kind, result: g.result, delta: g.delta, at: Date.now(), line: g.line }, ...u.games].slice(0, 15); },
     games: uid => users.get(uid).games,
     learned: uid => users.get(uid).learned,
     learn(uid, id) { const u = users.get(uid); if (!u.learned.includes(id)) edit(uid).learned.push(id); },

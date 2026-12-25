@@ -19,6 +19,9 @@ export class Board {
     el.tabIndex = 0; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'Chess board. Arrow keys move, Enter picks a square.');
     el.addEventListener('pointerdown', e => this.down(e)); el.addEventListener('pointermove', e => this.drag(e));
     el.addEventListener('pointerup', e => this.up(e)); el.addEventListener('pointercancel', () => this.cancel());
+    // Reached with the Tab key? Then the arrow keys move a cursor over the board.
+    el.addEventListener('pointerdown', () => { this.byKey = false; this.byMouse = true; setTimeout(() => { this.byMouse = false; }, 0); }, true);
+    el.addEventListener('focus', () => { this.byKey = !this.byMouse; });
     el.addEventListener('keydown', e => this.key(e)); el.addEventListener('contextmenu', e => e.preventDefault());
   }
   xy(sq) { let x = F.indexOf(sq[0]), y = 8 - sq[1]; return this.s.flip ? [7 - x, 7 - y] : [x, y]; }
@@ -160,6 +163,7 @@ export class Board {
   reset() { this.sel = null; for (const [sq, o] of this.els) this.put(o.el, sq); this.marks(); }
   key(e) {
     const D = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (D && !this.byKey) return; // mouse players use the arrow keys to look back
     if (D) { const k = this.s.flip ? -1 : 1, x = F.indexOf(this.cur[0]) + D[0] * k, y = +this.cur[1] + D[1] * k; if (x >= 0 && x < 8 && y > 0 && y < 9) this.cur = F[x] + y; this.kb = true; this.marks(); } else if (e.key === 'Enter' || e.key === ' ') { if (e.target !== this.el) return; this.kb = true; this.tap(this.cur); } else if (e.key === 'Escape') { this.pr.hidden = true; if (this.s.premove) this.on.pre(null); this.reset(); } else return;
     e.preventDefault();
     this.el.setAttribute('aria-label', `${this.cur}, ${this.map[this.cur] ? pieceName(this.map[this.cur]) : 'empty'}${this.sel ? `. Picked ${this.sel}` : ''}`);

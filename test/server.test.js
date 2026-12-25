@@ -239,6 +239,18 @@ test('Drift can switch the cheats off and on, also during a game', async () => {
   const seen = JSON.stringify(b.got); for (const x of ['cheat', 'shield', '"x"']) assert.ok(!seen.includes(x), x);
 });
 
+test('looking back and replaying old games', async () => {
+  const w = setup(), a = await w.user('Ann'), d = await w.user('Drift'), c = await w.user('Cleo'), b = await w.user('Bob');
+  await a.call('queue', { time: '5+0' }); await b.call('queue', { time: '5+0' }); w.core.tick(); const [x, y] = a.g().you === 'w' ? [a, b] : [b, a];
+  await x.move('e2e4'); await y.move('e7e5'); await assert.rejects(c.call('line', { id: a.g().id }), /over/);
+  await c.call('watch', { id: a.g().id }); const l = (await c.call('line', { id: a.g().id })).line; assert.equal(l.length, 3); assert.equal(l[0].fen, START); assert.deepEqual(l[1].last, ['e2', 'e4']);
+  await x.call('resign', { game: x.g().id });
+  const g = (await a.call('profile')).games[0]; assert.equal(g.replay, true); assert.equal(g.line, undefined);
+  const o = await a.call('oldGame', { at: g.at }); assert.deepEqual(o.moves, ['e4', 'e5']); assert.deepEqual(o.line, l); assert.equal(o.you, a.g().you); await assert.rejects(c.call('oldGame', { at: g.at }), /not saved/);
+  await w.match(d, b, { time: 'none' }); await d.move('e2e4'); await b.move('a7a6'); await d.cheat('sq', 'e5'); await d.cheat('free'); await d.move('a1h6'); await d.cheat('win');
+  const p = await b.call('oldGame', { at: (await b.call('profile')).games[0].at }); assert.equal(p.line.length, p.moves.length + 1); assert.match(p.line.at(-1).fen, /R/); assert.ok(!/cheat|odd|shield/.test(JSON.stringify(p)));
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

@@ -39,7 +39,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     const T = TIMES[time], g = {
       id: nextId++, kind, custom: !!fen, casual: !!fen || kind === 'coach', start: fen || START, pos: new Position(fen || START), time, tid,
       p: { w, b }, clock: T ? { w: T[0] * 60e3, b: T[0] * 60e3 } : null, inc: T ? T[1] * 1000 : 0, at: now(),
-      moves: [], last: null, seen: {}, hist: [], ver: 0, offer: null, over: null,
+      moves: [], last: null, line: [], ucis: [], odd: false, seen: {}, hist: [], ver: 0, offer: null, over: null,
       x: { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {}, lost: [] },
     };
     for (const s of ['w', 'b']) {
@@ -97,6 +97,8 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   function changed(g) {
     g.ver++;
     const p = g.pos, k = p.key(), moves = legal(g);
+    // The board after every move, for looking back. A take-back shortens it.
+    g.line.length = Math.min(g.line.length, g.moves.length); g.line[g.moves.length] = { fen: p.fen(), last: g.last };
     g.seen[k] = (g.seen[k] || 0) + 1;
     if (!moves.length) return p.inCheck() ? finish(g, -p.turn, 'checkmate') : finish(g, 0, 'stalemate');
     if (p.insufficient()) return finish(g, 0, 'not enough pieces to win');
@@ -127,7 +129,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     if (g.owner && mover !== g.ownerSide) for (const s in x.frozen) if (--x.frozen[s] <= 0) delete x.frozen[s];
     if (x.extra > 0 && mover === g.ownerSide && !p.inCheck()) {
       p.turn = mover; p.ep = -1; p.refresh();
-      if (p.legal().length) x.extra--; else { p.turn = -mover; p.refresh(); }
+      if (p.legal().length) { x.extra--; g.odd = true; } else { p.turn = -mover; p.refresh(); }
     }
     changed(g);
   }
@@ -139,7 +141,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     if (g.clock && g.clock[side(p.turn)] <= 0) return finish(g, -p.turn, 'time ran out');
     snapshot(g);
     const f = mFrom(m), t = mTo(m), us = p.turn, taken = mFlag(m) === 1 ? t - us * 16 : t;
-    g.moves.push(p.san(m, all));
+    g.moves.push(p.san(m, all)); g.ucis.push(mv);
     if (g.owner) {
       if (p.b[taken] && us !== g.ownerSide) x.lost.push(p.b[taken]);
       x.shield.delete(taken); delete x.frozen[taken]; delete x.frozen[f];
@@ -175,7 +177,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   function rewind(g, mine) {
     let h; do { h = g.hist.pop(); } while (h && h.turn !== mine);
     need(h, 'There is no move to take back.');
-    settle(g); g.pos.load(h.fen); g.moves.length = h.n; g.last = h.last; g.seen = {};
+    settle(g); g.pos.load(h.fen); g.moves.length = g.ucis.length = h.n; g.last = h.last; g.seen = {};
     Object.assign(g.x, { lost: h.lost, shield: new Set(h.shield), frozen: h.frozen });
     changed(g);
   }
@@ -187,7 +189,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     const pc = p.b[f], last = t >> 4 === 0 || t >> 4 === 7;
     p.b[t] = Math.abs(pc) === 1 && last ? ({ n: 2, b: 3, r: 4 }[mv[4]] || 5) * us : pc; p.b[f] = 0;
     delete g.x.frozen[t]; if (g.x.shield.delete(f)) g.x.shield.add(t);
-    g.moves.push(sqName(f) + '-' + sqName(t)); g.last = [sqName(f), sqName(t)];
+    g.odd = true; g.ucis.push(mv); g.moves.push(sqName(f) + '-' + sqName(t)); g.last = [sqName(f), sqName(t)];
     p.half = 0; p.ep = -1; p.turn = -us;
     rebuild(g, us);
     moved(g, us);
@@ -202,6 +204,15 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     else if (p.turn !== meSide && !p.inCheck() && !p.legal().length) flip(); // no accidental stalemate
   }
 
+  // A finished game in few letters, to replay it later. Normal games are only
+  // their moves; when the board was changed by hand every position is kept.
+  const pack = (g, you, elo) => JSON.stringify({ you, elo, ...(g.odd ? { f: g.line.map(x => x.fen), l: g.line.map(x => x.last), m: g.moves } : { s: g.custom ? g.start : undefined, u: g.ucis.join(' ') }) });
+  function unpack(text) {
+    const o = JSON.parse(text); if (o.f) return { you: o.you, elo: o.elo, moves: o.m, line: o.f.map((fen, i) => ({ fen, last: o.l[i] })) };
+    const p = new Position(o.s || START), moves = [], line = [{ fen: p.fen(), last: null }];
+    for (const m of o.u.split(' ')) { const all = p.legal(), k = all.find(x => uci(x) === m); moves.push(p.san(k, all)); p.make(k); line.push({ fen: p.fen(), last: [m.slice(0, 2), m.slice(2, 4)] }); }
+    return { you: o.you, elo: o.elo, moves, line };
+  }
   function finish(g, res, why) {
     if (g.over) return;
     settle(g); games.delete(g.id);
@@ -222,7 +233,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
         delta = elo - u.elo;
         store.setUser(p.uid, { elo, peak: Math.max(u.peak, elo), streak, best: Math.max(u.best, streak), wins: u.wins + (pts === 1), losses: u.losses + (pts === 0), draws: u.draws + (pts === 0.5) });
       }
-      if (pts !== null && u) store.addGame(p.uid, { opp: o.name, oppElo: o.elo, kind: g.custom ? 'custom' : g.kind, result: pts === 1 ? 'win' : pts ? 'draw' : 'loss', delta });
+      if (pts !== null && u) store.addGame(p.uid, { opp: o.name, oppElo: o.elo, kind: g.custom ? 'custom' : g.kind, result: pts === 1 ? 'win' : pts ? 'draw' : 'loss', delta, line: g.moves.length ? pack(g, s, p.elo) : null });
       if (g.tid && pts !== null && u && !store.tour(g.tid).done) store.tourScore(g.tid, p.uid, pts * 2, pts === 1 ? 1 : 0);
       const after = u && store.user(p.uid);
       out[s] = { result: pts === null ? 'none' : pts === 1 ? 'win' : pts ? 'draw' : 'loss', why, delta, elo: after?.elo, streak: after?.streak, counted: pts !== null && counts(p), tour: !!g.tid && g.left !== p.uid };
@@ -285,7 +296,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     if (def.board) {
       for (const s of SQUARES) if (before[s] !== pos.b[s]) { delete g.x.frozen[s]; if (pos.b[s] * mine <= 0) g.x.shield.delete(s); }
       pos.half = 0; pos.ep = -1; pos.st.length = 0;
-      rebuild(g, mine); changed(g);
+      g.odd = true; rebuild(g, mine); changed(g);
     } else if (!g.over && !r?.done) {
       show(g);
       if (id === 'auto' && g.x.auto && pos.turn === mine) engineTurn(g, 0);
@@ -452,7 +463,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const timeOf = t => { need(Object.hasOwn(TIMES, t), 'Pick a time.'); return t; };
   const authed = {
     logout(u) { store.delSession(this.token); logout(this); return {}; },
-    profile: u => ({ me: me(u), games: store.games(u.id), learned: store.learned(u.id).length, top: store.top(), banned: u.owner ? store.banned() : undefined }),
+    profile: u => ({ me: me(u), games: store.games(u.id).map(({ line, ...g }) => ({ ...g, replay: !!line })), learned: store.learned(u.id).length, top: store.top(), banned: u.owner ? store.banned() : undefined }),
     style(u, { board, pieces }) { need([board, pieces].every(s => /^[a-z0-9-]{1,24}$/.test(s)), 'Unknown style.'); store.setUser(u.id, { board, pieces }); return {}; },
     deleteAccount(u, { pass }) { need(!u.owner, 'The Drift account cannot be deleted.'); free(u); return verify(String(pass || ''), u.pass).then(ok => { need(ok, 'Wrong password.'); free(u); queue.delete(u.id); dropRooms(u.id); push(u.id, { t: 'bye' }); [...conns.get(u.id) || []].forEach(logout); gone.delete(u.id); store.delUser(u.id); return {}; }); },
     async delPic(u) { await store.delPic(u.id); showPic(u.id); return {}; },
@@ -502,6 +513,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       unwatch(this); g.viewers ||= new Set(); need(g.viewers.size < 200, 'Too many people are watching this game.');
       g.viewers.add(this); this.view = g; show(g); return {};
     },
+    // All positions so far, for somebody who came in later or loaded the page again.
+    line(u, { id }) { const g = games.get(id); need(g && (g.p.w.uid === u.id || g.p.b.uid === u.id || this.view === g), 'That game is over.'); return { line: g.line }; },
+    oldGame(u, { at }) { const g = store.games(u.id).find(x => x.at === at); need(g?.line, 'This game was not saved.'); const { line, ...r } = g; return { ...r, ...unpack(line) }; },
     unwatch() { const g = this.view; unwatch(this); if (g && !g.over) show(g); return {}; },
 
     puzzle(u) { const d = today(), p = puzzleOf(d); return { day: d, fen: p.fen, last: p.last, goal: p.goal, elo: p.elo, len: (p.m.length + 1) / 2, solved: u.pday === d, streak: alive(u, d) }; },
