@@ -66,6 +66,10 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 - Games against Drift count for both players, also when a power is used. Drift has three switches in the cheat menu to protect the opponent, Drift or both. They stay on until they are switched off, and do nothing while the cheats are off.
 - Restarting the server ends games in progress without a result.
 
+## Rating moves
+
+`public/js/review.js` rates moves (brilliant, best, mistake...). Stockfish runs in the player's browser from `public/engine/` (GPL-3.0). Against bots and coaches your own moves get a sign at once; games between people are rated when they are over, because a sign during the game would be a hint.
+
 ## Puzzle of the day
 
 `server/puzzles.js` holds one puzzle for each day, from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). After the last one it starts again.

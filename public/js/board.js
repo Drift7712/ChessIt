@@ -14,7 +14,7 @@ export class Board {
     this.el = el; this.on = on; this.map = {}; this.els = new Map(); this.sel = null; this.own = []; // own = the player's own arrows, like 'e2e4' (or 'e4e4' for a ring)
     this.s = { legal: [], flip: false }; this.cur = 'e2';
     el.classList.add('bd');
-    el.innerHTML = `<div class="sq" aria-hidden="true">${'<i></i>'.repeat(64)}</div><div class="tx"></div><div class="hl"></div><div class="co" aria-hidden="true"></div><div class="pc"></div><svg class="ar" viewBox="0 0 80 80"></svg><canvas class="fx"></canvas><div class="pr" hidden></div>`;
+    el.innerHTML = `<div class="sq" aria-hidden="true">${'<i></i>'.repeat(64)}</div><div class="tx"></div><div class="hl"></div><div class="co" aria-hidden="true"></div><div class="pc"></div><div class="bg"></div><svg class="ar" viewBox="0 0 80 80"></svg><canvas class="fx"></canvas><div class="pr" hidden></div>`;
     [this.hl, this.co, this.pc, this.ar, this.fx, this.pr] = ['.hl', '.co', '.pc', '.ar', '.fx', '.pr'].map(q => el.querySelector(q));
     el.tabIndex = 0; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'Chess board. Arrow keys move, Enter picks a square.');
     el.addEventListener('pointerdown', e => this.down(e)); el.addEventListener('pointermove', e => this.drag(e));
@@ -77,6 +77,8 @@ export class Board {
   }
   mine(sq) { const c = this.map[sq]; return !!c && (c === c.toUpperCase()) === (this.s.side === 'w'); }
   marks() {
+    const g = this.s.badge, z = this.el.querySelector('.bg'); // the sign for a brilliant move, a mistake...
+    if (g) { const [x, y] = this.xy(g.sq); z.innerHTML = `<i style="left:${Math.min(x * 12.5 + 8, 93.5)}%;top:${Math.max(y * 12.5 - 3.5, .5)}%;background:${g.colour}">${g.sign}</i>`; } else z.innerHTML = '';
     const s = this.s, h = [], add = (sq, c) => { const [x, y] = this.xy(sq); h.push(`<i class="${c}" style="left:${x * 12.5}%;top:${y * 12.5}%"></i>`); };
     s.last?.forEach(q => add(q, 'la')); if (s.check) add(s.check, 'ck');
     s.marks?.forEach(q => add(q, 'mk')); s.shield?.forEach(q => add(q, 'sh')); s.frozen?.forEach(q => add(q, 'fz')); s.picked?.forEach(q => add(q, 'se'));

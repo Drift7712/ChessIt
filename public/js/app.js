@@ -7,6 +7,7 @@ import { START, checkFen, Position, uci } from './chess.js';
 import { COACHES, coachById } from './coaches.js';
 import { OPENINGS } from './openings.js';
 import { explain } from './explain.js';
+import { KINDS, evaluate, rate, accuracy } from './review.js';
 
 const $ = (q, r = document) => r.querySelector(q);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +17,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ONLINE = window.CHESSIT_ONLINE === true;
 const soon = text => `<section class="panel soon"><h2>Coming soon…</h2><p class="dim">${text}</p></section>`;
-const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), pics: mem.get('pics', true), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: ONLINE ? mem.get('how', 'online') : 'bots', bot: null, draft: mem.get('draft', START) };
+const S = { me: null, tab: 'play', game: null, cheats: null, sound: mem.get('sound', true), motion: mem.get('motion', !calm), pics: mem.get('pics', true), signs: mem.get('signs', true), time: mem.get('time', '5+0'), queue: null, room: null, last: null, how: ONLINE ? mem.get('how', 'online') : 'bots', bot: null, draft: mem.get('draft', START) };
 let emails = false; // does the server ask for a confirmed email?
 let live = [], timer = 0, seq = 0; // boards on screen, and the current screen's interval
 const server = window.CHESSIT_SERVER || location.origin;
@@ -214,12 +215,49 @@ function botDialog(b, fen, color = 'w') {
 let V = null, redraw = () => {};
 function track(m) {
   if (V?.id !== m.id) V = { id: m.id, line: [], i: null };
+  V.moves = m.moves;
   const n = m.moves.length; V.line.length = Math.min(V.line.length, n); V.line[n] = { fen: m.fen, last: m.last };
   if (V.i !== null && (V.i >= n || m.over)) goLive();
   let gap = false; for (let i = 0; i < n; i++) if (!V.line[i]) gap = true;
   if (gap && !m.over) { const v = V; call('line', { id: m.id }).then(r => { if (V === v) { r.line.forEach((x, i) => { if (i <= v.line.length) v.line[i] ||= x; }); redraw(); } }, () => {}); }
 }
 function goLive() { if (V) { clearInterval(V.run); V.run = 0; V.i = null; } }
+// ---------- rating moves ----------
+// V.rate[i] = { kind, loss, best } of move i. During a game only your own moves
+// against a bot or coach get a sign; against people it waits until the game is
+// over, because a sign on their move would be a hint.
+const badge = i => { const r = S.signs && V?.rate?.[i]; if (!r || !V.line[i]?.last) return null; const k = KINDS[r.kind]; return { sq: V.line[i].last[1], sign: k[0], colour: k[2] }; };
+const sign = i => { const r = S.signs && V?.rate?.[i]; return r ? `<em class="sg" style="background:${KINDS[r.kind][2]}">${KINDS[r.kind][0]}</em>` : ''; };
+async function rateMove(v, i) { v.rate ||= []; try { const r = await rate(v.line, i, v.rate[i - 1]?.loss || 0); if (V === v && v.line[i]) v.rate[i] = r; } catch { v.failed = true; } }
+function rateLive(m) { // called after every change of a game against a bot or coach
+  if (!S.signs || m.over || (m.kind !== 'bot' && m.kind !== 'coach')) return; const v = V, n = m.moves.length;
+  if (v.rate) v.rate.length = Math.min(v.rate.length, n + 1);
+  if (m.turn === m.you) { evaluate(m.fen).catch(() => {}); return; } // get ready while the player thinks
+  if (n && v.line[n - 1]) rateMove(v, n).then(() => { if (V === v) redraw(); });
+}
+async function rateAll() { // after the game: every move of both players
+  const v = V; if (!S.signs || !v || v.done || v.line.length < 3) return; v.done = 'busy'; v.rate ||= [];
+  for (let i = 1; i < v.line.length; i++) { await rateMove(v, i); if (V !== v) return; if (v.failed) break; v.at = i; redraw(); }
+  v.done = 'ready'; redraw();
+}
+function drawReview(names, you, over, at = V?.i ?? (V ? V.line.length - 1 : 0)) { // names = { w, b }
+  const el = $('#rv'); if (!el) return; const r = S.signs && V?.rate?.[at], moves = over ? V.moves : null; let h = '';
+  if (r && V.moves?.[at - 1]) {
+    const mv = V.line[at - 1] && r.best && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(r.kind) && over ? ` Best was ${sanOf(V.line[at - 1].fen, r.best)}.` : '';
+    h += `<p class="say">${sign(at)}<span><b>${esc(V.moves[at - 1])}</b> ${KINDS[r.kind][3].replace(/([^!])$/, '$1.')}${mv}</span></p>`;
+  }
+  if (over && S.signs && V?.done) {
+    if (V.failed) h += '<p class="dim">This board cannot be reviewed.</p>';
+    else if (V.done === 'busy') h += `<p class="dim">Looking at your moves… ${V.at || 0} of ${V.line.length - 1}</p>`;
+    else {
+      const first = V.line[0].fen.split(' ')[1], of = c => V.rate.filter((x, i) => x && i && (i % 2 === 1) === (c === first)), pc = c => { const a = accuracy(of(c).filter(x => x.kind !== 'book').map(x => x.loss)); return a === null ? '–' : Math.round(a) + '%'; };
+      const n = (c, k) => of(c).filter(x => x.kind === k).length, A = you || 'w', B = other(A);
+      h += `<div class="acc"><b></b><b>${esc(names[A])}</b><b>${esc(names[B])}</b><span>Accuracy</span><b class="big">${pc(A)}</b><b class="big">${pc(B)}</b>${Object.entries(KINDS).filter(([k]) => n(A, k) + n(B, k)).map(([k, x]) => `<span><em class="sg" style="background:${x[2]}">${x[0]}</em>${x[1]}</span><i>${n(A, k)}</i><i>${n(B, k)}</i>`).join('')}</div>`;
+    }
+  }
+  el.innerHTML = h ? `<section class="panel">${h}</section>` : '';
+}
+const sanOf = (fen, m) => { const p = new Position(fen), all = p.legal(), k = all.find(x => uci(x) === m); return k === undefined ? m : p.san(k, all); };
 const past = () => (V && V.i !== null ? V.line[V.i] : null);
 function look(i) { const n = V.line.length - 1; i = Math.max(0, Math.min(n, i)); if (!V.line[i]) return; if (i !== (V.i ?? n)) beep('move'); V.i = i === n ? null : i; redraw(); }
 function stepTo(what) {
@@ -233,7 +271,7 @@ const stepBar = () => { const n = V ? V.line.length - 1 : 0, at = V?.i ?? n; ret
 // The list of moves with the shown one marked. Tapping a move jumps to it.
 function drawMoves(moves, empty) {
   const el = $('#mv'), at = V?.i ?? moves.length;
-  el.innerHTML = moves.length ? moves.map((m, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === at - 1 ? 'now' : ''}" data-st="${i + 1}">${esc(m)}</span>`).join('') : `<p class="dim">${empty}</p>`;
+  el.innerHTML = moves.length ? moves.map((m, i) => `${i % 2 ? '' : `<i class="num">${i / 2 + 1}.</i>`}<span class="${i === at - 1 ? 'now' : ''}" data-st="${i + 1}">${esc(m)}${sign(i + 1)}</span>`).join('') : `<p class="dim">${empty}</p>`;
   const now = $('.now', el); el.scrollTop = now ? now.offsetTop - el.offsetTop - el.clientHeight / 2 : 0;
   $('#st').innerHTML = moves.length ? stepBar() : '';
 }
@@ -255,7 +293,7 @@ function taken(g, c) {
 }
 function gameScreen() {
   if (!S.game) { go('play'); return; }
-  view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><div id="res"></div><div id="cs"></div><div id="tip"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row" id="ac"></div><div id="ct"></div></div></div>';
+  view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><div id="res"></div><div id="rv"></div><div id="cs"></div><div id="tip"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row" id="ac"></div><div id="ct"></div></div></div>';
   G = { arrows: null, marks: null, pick: null, open: mem.get('menu', true) };
   G.board = mkBoard($('#bd'), { penDone: () => drawGame(), pre: (a, b, p) => { S.pre = a ? { id: S.game.id, sq: [a, b], m: a + b + p } : null; drawGame(); }, move: (a, b, p) => { G.arrows = G.marks = null; act('move', { game: S.game.id, m: a + b + p }).catch(() => G?.board.reset()); }, pick: pickSquare });
   const id = seq; timer = setInterval(() => clocks(), 100);
@@ -267,11 +305,13 @@ function drawGame() {
   who('#op', o); who('#my', g.you);
   const x = g.x || {};
   const old = past();
-  if (old) G.board.set({ fen: old.fen, flip: g.you === 'b', side: null, last: old.last, check: checkAt(old.fen) });
-  else G.board.set({ fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, pre: !mine && !g.over && !G.pick, premove: S.pre?.sq, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows, marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
+  if (old) G.board.set({ fen: old.fen, flip: g.you === 'b', side: null, last: old.last, check: checkAt(old.fen), badge: badge(V.i) });
+  // During a game the sign of your own last move stays until you move again.
+  const n = g.moves.length, own = g.over || g.turn !== g.you ? n : n - 1, hit = own < n && V?.line[own]?.last?.[1] === g.last?.[1];
+  if (!old) G.board.set({ badge: hit ? null : badge(own), fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, pre: !mine && !g.over && !G.pick, premove: S.pre?.sq, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows, marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
   drawMoves(g.moves, `${g.custom ? 'Custom board. This game does not change ELO.' : g.casual ? 'Practice game. It does not change ELO.' : 'White moves first.'}${matchMedia('(pointer: coarse)').matches ? '' : ' Hold the right mouse button and drag to draw an arrow.'}`);
   if (old && !g.over) $('#st').insertAdjacentHTML('beforeend', `<button class="btn sky full" data-st="last" style="margin-top:8px">${mine ? 'It is your move! Back to the game' : 'Back to the game'}</button>`);
-  drawEnd(); drawCoach(); clocks();
+  drawEnd(); drawCoach(); drawReview({ w: g.players.w.name, b: g.players.b.name }, g.you, !!g.over, V?.i ?? own); clocks();
   $('#ac').innerHTML = g.over ? '' : `<button class="btn sm grow" id="rs">Resign</button>${g.players[o].bot ? '' : `<button class="btn sm grow ${g.offer === o ? 'sky' : ''}" id="dw" ${g.offer === g.you ? 'disabled' : ''}>${g.offer === o ? 'Accept draw' : g.offer ? 'Draw offered' : 'Offer draw'}</button>`}${g.tid ? '<button class="btn sm grow" id="lt2">Leave tournament</button>' : ''}`;
   if (!g.over && matchMedia('(pointer: coarse)').matches) { // phones have no right mouse button
     $('#ac').insertAdjacentHTML('beforeend', `<button class="btn sm grow" id="pen" aria-pressed="${!!G.board.pen}">${G.board.pen ? 'Now drag over the board' : 'Draw an arrow'}</button>`);
@@ -360,7 +400,7 @@ function watchTab() {
 let W = null; // the game being watched: { g, board, flip }
 function watching() {
   if (!W) { go('watch'); return; }
-  view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel" id="wt"></section><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Stop watching</button></div></div></div>';
+  view.innerHTML = '<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel" id="wt"></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Stop watching</button></div></div></div>';
   W.board = mkBoard($('#bd')); W.board.el.style.touchAction = 'auto';
   $('#w-f').onclick = () => { W.flip = !W.flip; drawWatch(); }; $('#w-x').onclick = () => go('watch');
   timer = setInterval(() => clocks(W?.g), 100); redraw = drawWatch; drawWatch();
@@ -369,24 +409,25 @@ function drawWatch() {
   const { g, flip, board } = W, low = flip ? 'b' : 'w';
   const who = (el, c) => { const p = g.players[c]; $(el).innerHTML = `${p.bot ? portrait(botBy(p.bot)) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${p.away && !g.over ? 'Disconnected' : taken(g, c)}</small></div>${g.clock ? `<span class="clk" data-c="${c}"></span>` : ''}`; };
   who('#op', other(low)); who('#my', low);
-  const old = past(); board.set(old ? { fen: old.fen, flip, side: null, last: old.last, check: checkAt(old.fen) } : { fen: g.fen, flip, side: low, last: g.last, check: g.check });
+  const old = past(), bd = badge(V.i ?? g.moves.length); board.set(old ? { badge: bd, fen: old.fen, flip, side: null, last: old.last, check: checkAt(old.fen) } : { badge: bd, fen: g.fen, flip, side: low, last: g.last, check: g.check });
   const r = g.over; $('#wt').innerHTML = r ? `<h2>${r.result === 'none' ? 'Game called off' : r.result === 'draw' ? 'Draw' : `${esc(g.players[r.result].name)} won`}</h2><p>${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</p>` : `<h2>You are watching</h2><p class="dim">${g.viewers === 1 ? 'You are the only one watching.' : `${g.viewers} people are watching.`}</p>`;
-  drawMoves(g.moves, 'No moves yet.'); clocks(g);
+  drawMoves(g.moves, 'No moves yet.'); drawReview({ w: g.players.w.name, b: g.players.b.name }, null, !!g.over); clocks(g);
 }
 
 // ---------- replaying one of your last games ----------
 let O = null; // the old game
-async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null }; go('replay'); V.i = 0; redraw(); }
+async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null, moves: O.moves }; go('replay'); V.i = 0; redraw(); rateAll(); }
 function replay() {
   if (!O) { go('profile'); return; }
   const me = { name: S.me.name, elo: O.elo, pic: S.me.pic }, bot = [...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
-  view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
+  view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.style.touchAction = 'auto';
   const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
   redraw = () => {
     const x = past() || V.line.at(-1), mine = O.you, top = (O.flip ? 'w' : 'b');
     who(top === mine ? '#op' : '#my', me, mine); who(top === mine ? '#my' : '#op', foe, other(mine), bot);
-    b.set({ fen: x.fen, flip: O.flip, side: null, last: x.last, check: checkAt(x.fen) }); drawMoves(O.moves, '');
+    drawReview({ [O.you]: S.me.name, [other(O.you)]: O.opp }, O.you, true);
+    b.set({ badge: badge(V.i ?? V.line.length - 1), fen: x.fen, flip: O.flip, side: null, last: x.last, check: checkAt(x.fen) }); drawMoves(O.moves, '');
   };
   $('#w-f').onclick = () => { O.flip = !O.flip; redraw(); }; $('#w-x').onclick = () => go('profile');
   redraw();
@@ -566,7 +607,7 @@ async function profile() {
   const id = seq, m = S.me;
   view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -575,6 +616,7 @@ async function profile() {
   };
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
   if (m.owner) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
+  onSeg(view, 'sgn', v => { S.signs = v === '1'; mem.set('signs', S.signs); });
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
   $('#lo').onclick = () => { quiet(call('logout')); signOut(); };
   if ($('#da')) $('#da').onclick = () => ask('<form class="stack" id="df"><h2>Delete your account?</h2><p>Your ELO, streak, cups and boards are gone for good.</p><label>Your password<input id="d-pass" type="password" autocomplete="current-password" required></label><div class="row"><button class="btn go grow">Delete account</button><button type="button" class="btn grow" data-x>Keep it</button></div></form>', () => { $('#df').onsubmit = e => { e.preventDefault(); quiet(act('deleteAccount', { pass: $('#d-pass').value })); }; });
@@ -597,14 +639,14 @@ net.on = m => {
     if (!t) { if (first && S.tab !== 'auth') go('auth'); return; }
     call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
-  else if (m.t === 'watch') { const old = W?.g; m.got = Date.now(); track(m); if (S.tab === 'watching' && old?.id === m.id) { W.g = m; if (m.fen !== old.fen) beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); drawWatch(); } else if (!old || old.id !== m.id || !m.over) { W = { g: m, flip: false }; go('watching'); } }
+  else if (m.t === 'watch') { const old = W?.g; m.got = Date.now(); track(m); if (S.tab === 'watching' && old?.id === m.id) { W.g = m; if (m.fen !== old.fen) beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); drawWatch(); if (m.over) rateAll(); } else if (!old || old.id !== m.id || !m.over) { W = { g: m, flip: false }; go('watching'); } }
   else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
   else if (m.t === 'game') {
     const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; const keep = m.legal; track(m); S.game = m;
     if (m.over && G) G.arrows = G.marks = G.pick = null;
     if (fresh || m.over) { S.queue = S.room = null; if (dlg.open) dlg.close(); }
     if (fresh && m.kind === 'coach') S.say = '';
-    if (fresh) { if (m.kind !== 'bot' && m.kind !== 'coach') S.last = null; beep('start'); go('game'); return; }
+    if (fresh) { if (m.kind !== 'bot' && m.kind !== 'coach') S.last = null; beep('start'); go('game'); rateLive(m); return; }
     if (m.fen !== old.fen) { beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); if (G) { G.arrows = G.marks = null; if (G.pick) { G.pick = null; if (S.tab === 'game') pickTip(); } } }
     if (S.pre && (m.over || S.pre.id !== m.id)) S.pre = null;
     if (S.pre && m.turn === m.you) { // my turn: play the premove if it is still possible
@@ -612,6 +654,7 @@ net.on = m => {
       if (k && !G?.pick) { S.game.legal = []; if (S.tab === 'game') drawGame(); act('move', { game: m.id, m: k }).catch(() => { m.legal = keep; if (S.tab === 'game') drawGame(); }); return; }
     }
     if (m.over && !old.over) beep(m.over.result === 'win' ? 'win' : 'loss');
+    rateLive(m); if (m.over && !old.over && S.tab === 'game') setTimeout(rateAll, 0);
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
   } else if (m.t === 'kicked') toast('You were removed from this game.');

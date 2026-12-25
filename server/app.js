@@ -25,7 +25,7 @@ export async function createApp({ store, engines, env, root }) {
   });
   if (!await core.seedOwner(env.DRIFT_PASSWORD, env.DRIFT_EMAIL)) console.warn('DRIFT_PASSWORD is not set, so there is no Drift account yet.');
 
-  const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+  const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
   const APPS = ['capacitor://localhost', 'https://localhost']; // our own iPhone and Android app
   async function upload(req, res) {
     const say = (code, o) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
@@ -58,7 +58,7 @@ export async function createApp({ store, engines, env, root }) {
       if (e) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
       res.writeHead(200, {
         'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': f.endsWith('.woff2') ? 'max-age=31536000' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-        'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       }).end(req.method === 'HEAD' ? undefined : data);
     });
   });
