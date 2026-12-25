@@ -346,11 +346,17 @@ function clocks(g = S.game) {
 }
 
 // ---------- Drift's menu (the list comes from the server, only for the owner) ----------
+// The super small button in the corner, if Drift asked for it in the menu.
+function drawTiny() {
+  $('#tiny')?.remove(); if (!S.me?.tiny || S.tab !== 'game' || !S.game || S.game.over) return;
+  const on = S.me.cheats !== false; view.insertAdjacentHTML('beforeend', `<button id="tiny">${on ? 'disable' : 'enable'}</button>`);
+  $('#tiny').onclick = e => { e.target.disabled = true; if (G) { G.pick = null; pickTip(); } quiet(act('cheats', { on: !on })); };
+}
 const WANT = { own: 'one of your pieces', enemy: 'an enemy piece', empty: 'an empty square', any: 'a piece' };
 function drawCheats() {
-  const el = $('#ct'); if (!el) return;
+  const el = $('#ct'); if (!el) return; drawTiny();
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
-  const x = S.game.x, on = { keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
+  const x = S.game.x, on = { tiny: x.tiny, keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
   el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
   $('#tg').onclick = () => { G.open = !G.open; mem.set('menu', G.open); drawCheats(); };
@@ -640,7 +646,7 @@ net.on = m => {
     call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
   else if (m.t === 'watch') { const old = W?.g; m.got = Date.now(); track(m); if (S.tab === 'watching' && old?.id === m.id) { W.g = m; if (m.fen !== old.fen) beep(m.moves.at(-1)?.includes('x') ? 'take' : 'move'); drawWatch(); if (m.over) rateAll(); } else if (!old || old.id !== m.id || !m.over) { W = { g: m, flip: false }; go('watching'); } }
-  else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
+  else if (m.t === 'me') { const pic = S.me?.pic; S.me = m.me; if (S.tab === 'game') drawTiny(); if (S.tab === 'profile' && pic !== m.me.pic) go('profile'); }
   else if (m.t === 'game') {
     const old = S.game, fresh = !old || old.id !== m.id; m.got = Date.now(); m.fresh = true; const keep = m.legal; track(m); S.game = m;
     if (m.over && G) G.arrows = G.marks = G.pick = null;

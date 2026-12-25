@@ -32,7 +32,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   const online = uid => conns.has(uid);
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
-  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, pic: u.pic || null, email: u.email || null });
+  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, pic: u.pic || null, email: u.email || null });
 
   // ---------- games ----------
   function newGame({ kind, w, b, fen = null, time = 'none', tid = null }) {
@@ -81,7 +81,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       clock: g.clock && { ...g.clock, run: g.over || (uid === g.owner && g.x.noClock && mine) ? null : side(g.pos.turn) },
       players: { w: P(g.p.w), b: P(g.p.b) }, offer: g.offer, over: g.over?.[you] || null, viewers: g.viewers?.size || 0,
     };
-    if (uid === g.owner && cheatsOn(g)) { const x = g.x; v.x = { keep: store.user(uid).safe || null, free: x.free, auto: x.auto, noClock: x.noClock, extra: x.extra, shield: [...x.shield].map(sqName), frozen: Object.keys(x.frozen).map(s => sqName(+s)) }; }
+    if (uid === g.owner && cheatsOn(g)) { const x = g.x; v.x = { tiny: !!store.user(uid).tiny, keep: store.user(uid).safe || null, free: x.free, auto: x.auto, noClock: x.noClock, extra: x.extra, shield: [...x.shield].map(sqName), frozen: Object.keys(x.frozen).map(s => sqName(+s)) }; }
     return v;
   }
   // ---------- watching ----------
@@ -276,6 +276,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       },
       undo() { rewind(g, mine); return { done: true }; },
       async nopic() { need(!opp.bot, 'Bots have no picture.'); await store.delPic(opp.uid); showPic(opp.uid); return { text: `The picture of ${opp.name} is gone.` }; },
+      tiny() {
+        const on = !store.user(u.id).tiny; store.setUser(u.id, { tiny: on ? 1 : 0 }); push(u.id, { t: 'me', me: me(store.user(u.id)) });
+        return { text: on ? 'Look in the top left corner.' : 'The small button is gone.' };
+      },
       keep(v) {
         const on = store.user(u.id).safe !== v; store.setUser(u.id, { safe: on ? v : null });
         return { text: !on ? 'Off. ELO and streak count for both of you again.' : { both: 'On. Nobody wins or loses ELO or streak.', opp: 'On. Only your ELO and streak change.', me: 'On. Only their ELO and streak change.' }[v] };
@@ -467,8 +471,8 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     style(u, { board, pieces }) { need([board, pieces].every(s => /^[a-z0-9-]{1,24}$/.test(s)), 'Unknown style.'); store.setUser(u.id, { board, pieces }); return {}; },
     deleteAccount(u, { pass }) { need(!u.owner, 'The Drift account cannot be deleted.'); free(u); return verify(String(pass || ''), u.pass).then(ok => { need(ok, 'Wrong password.'); free(u); queue.delete(u.id); dropRooms(u.id); push(u.id, { t: 'bye' }); [...conns.get(u.id) || []].forEach(logout); gone.delete(u.id); store.delUser(u.id); return {}; }); },
     async delPic(u) { await store.delPic(u.id); showPic(u.id); return {}; },
-    // Drift can switch the cheats off to play fair, and on again. The switch is
-    // on the profile only, but it also works while a game is going on.
+    // Drift can switch the cheats off to play fair, and on again, also while a game
+    // is going on. The switch is on the profile, and on the small button if wanted.
     cheats(u, { on }) {
       need(u.owner, 'Unknown request.'); const g = inGame.get(u.id);
       if (g) settle(g);

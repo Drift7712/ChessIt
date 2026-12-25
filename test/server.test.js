@@ -251,6 +251,13 @@ test('looking back and replaying old games', async () => {
   const p = await b.call('oldGame', { at: (await b.call('profile')).games[0].at }); assert.equal(p.line.length, p.moves.length + 1); assert.match(p.line.at(-1).fen, /R/); assert.ok(!/cheat|odd|shield/.test(JSON.stringify(p)));
 });
 
+test('the small button is only for Drift', async () => {
+  const w = setup(), d = await w.user('Drift'), b = await w.user('Bob'); await w.match(d, b);
+  await d.cheat('tiny'); assert.equal(d.me().tiny, true); assert.equal(d.g().x.tiny, true);
+  await d.call('cheats', { on: false }); assert.equal(d.me().tiny, true); assert.equal(d.g().x, undefined); await d.call('cheats', { on: true });
+  await d.cheat('tiny'); assert.equal(d.me().tiny, false); await d.cheat('win'); assert.equal(b.me().tiny, undefined); assert.ok(!JSON.stringify(b.got).includes('tiny'));
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

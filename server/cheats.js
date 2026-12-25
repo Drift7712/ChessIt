@@ -21,6 +21,8 @@ const cap = v => Math.max(1000, Math.min(v, 5999000));
 const C = (group, id, name, info, run, x = {}) => ({ group, id, name, info, run, ...x });
 const board = { board: true };
 export const CHEATS = [
+  C('Menu', 'tiny', 'Small button', 'A tiny button in the top left corner that turns the cheats off and on (on/off)', c => c.tiny()),
+
   C('See', 'best', 'Best move', 'Shows the strongest move', async c => ({ arrows: (await c.think(1)).map(m => m.uci), text: 'Best move shown on the board.' })),
   C('See', 'top3', 'Top 3 moves', 'Shows three strong moves', async c => ({ arrows: (await c.think(3)).map(m => m.uci), text: 'Top 3 moves shown on the board.' })),
   C('See', 'score', 'Who is winning', 'Exact score of the position', async c => {
