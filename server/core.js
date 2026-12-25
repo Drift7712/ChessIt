@@ -5,6 +5,7 @@ import { BOTS } from '../public/js/bots.js';
 import { coachById } from '../public/js/coaches.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain, pieceOn } from '../public/js/explain.js';
+import { PHRASES, TOPICS } from '../public/js/phrases.js';
 import { PUZZLES } from './puzzles.js';
 import { CHEATS, CHEAT_MENU } from './cheats.js';
 
@@ -25,6 +26,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const queue = new Map();   // uid -> { time, since }
   const rooms = new Map();   // code -> { uid, fen, time, color }
   const rest = new Map();    // uid -> earliest time for the next tournament game
+  const lessons = new Map(); // uid -> lesson, for both people in it
+  const asks = new Map();    // student uid -> { coach, at }
+  const tables = new Map();  // code -> uid of the coach
   const waiting = new Set(); // connections that must confirm an email first
   const helped = new Set(); // 'player day' that asked for the answer of the puzzle
   let nextId = 1, lastPair = 0, stopped = false;
@@ -34,7 +38,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
   const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, mod: !!u.mod, pic: u.pic || null, email: u.email || null });
 
-  const isMod = p => !p.bot && !!store.user(p.uid)?.mod;
+  const isMod = p => !p.bot && !!store.user(p.uid)?.mod, isOwn = p => !p.bot && !!store.user(p.uid)?.owner; // titles next to a name
 
   // ---------- games ----------
   function newGame({ kind, w, b, fen = null, time = 'none', tid = null }) {
@@ -76,7 +80,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   function view(g, uid) {
     const you = g.p.w.uid === uid ? 'w' : 'b', mine = side(g.pos.turn) === you && !g.over;
-    const P = p => ({ name: p.name, elo: p.elo, pic: p.pic || null, mod: isMod(p), bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
+    const P = p => ({ name: p.name, elo: p.elo, pic: p.pic || null, mod: isMod(p), own: isOwn(p), bot: p.bot ? p.bot.id : 0, away: !p.bot && !online(p.uid) });
     const v = {
       t: 'game', id: g.id, kind: g.kind, custom: g.custom, casual: g.casual, time: g.time, tid: g.tid, you, fen: g.pos.fen(), turn: side(g.pos.turn), moves: g.moves, last: g.last, ver: g.ver,
       legal: mine ? legal(g).map(uci) : [], check: g.pos.inCheck() ? sqName(g.pos.king(g.pos.turn)) : null,
@@ -89,7 +93,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   // ---------- watching ----------
   // What somebody who is only watching sees: the board, never a hidden power.
   const isOpen = g => g.kind !== 'private' && g.kind !== 'coach' && !g.over;
-  const row = g => { const P = p => ({ name: p.name, elo: p.elo, bot: p.bot ? p.bot.id : 0, pic: p.pic || null, mod: isMod(p) }); return { id: g.id, kind: g.kind, time: g.time, custom: g.custom, moves: Math.ceil(g.moves.length / 2), viewers: g.viewers?.size || 0, w: P(g.p.w), b: P(g.p.b) }; };
+  const row = g => { const P = p => ({ name: p.name, elo: p.elo, bot: p.bot ? p.bot.id : 0, pic: p.pic || null, mod: isMod(p), own: isOwn(p) }); return { id: g.id, kind: g.kind, time: g.time, custom: g.custom, moves: Math.ceil(g.moves.length / 2), viewers: g.viewers?.size || 0, w: P(g.p.w), b: P(g.p.b) }; };
   const isTop = g => isOpen(g) && !g.p.w.bot && !g.p.b.bot && g.p.w.elo >= TOP && g.p.b.elo >= TOP;
   function watched(g) { const { legal: _, offer, x, casual, tid, ver, ...v } = view(g, g.p.w.uid || g.p.b.uid); return { ...v, t: 'watch', you: 'w', clock: g.clock && { ...g.clock, run: g.over ? null : side(g.pos.turn) }, viewers: g.viewers?.size || 0, over: g.over ? g.end : null }; }
   function unwatch(c) { c.view?.viewers.delete(c); c.view = null; }
@@ -249,7 +253,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
 
   // ---------- cheats ----------
-  async function cheat(u, g, id, squares) {
+  async function cheat(u, g, id, squares, name) {
     need(u.owner && g.owner === u.id && cheatsOn(g), 'Unknown request.');
     const def = CHEATS.find(c => c.id === id);
     need(def, 'Unknown cheat.');
@@ -288,10 +292,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       },
       stats(f) { const o = f(u), n = { ...o }; if (o.elo) n.peak = Math.max(u.peak, o.elo); if (o.streak) n.best = Math.max(u.best, o.streak); store.setUser(u.id, n); const a = store.user(u.id); Object.assign(g.p[side(mine)], { elo: a.elo, streak: a.streak }); push(u.id, { t: 'me', me: me(a) }); return { text: `You now have ${a.elo} ELO and a streak of ${a.streak}.` }; },
       end(r, why) { finish(g, r, why); return { done: true }; },
-      mod() {
-        need(!opp.bot, 'Bots cannot be moderators.'); const on = !isMod(opp); setMod(opp.uid, on);
-        return { text: on ? `${opp.name} is a moderator now.` : `${opp.name} is not a moderator any more.` };
-      },
+      async mod(on) { return { text: await modByName(name, on) }; },
       kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, mine, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
       ban() {
         need(!opp.bot, 'Bots have no account to ban. Use Kick.');
@@ -316,7 +317,15 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   // Tell a player, and whoever they are playing, about a new or removed picture.
   function showPic(uid) { const u = store.user(uid), g = inGame.get(uid); push(uid, { t: 'me', me: me(u) }); if (g && !g.over) { g.p[g.p.w.uid === uid ? 'w' : 'b'].pic = u.pic || null; show(g); } }
   function setMod(uid, on) { store.setUser(uid, { mod: on ? 1 : 0 }); push(uid, { t: 'mod', on }); push(uid, { t: 'me', me: me(store.user(uid)) }); const g = inGame.get(uid); if (g && !g.over) show(g); }
+  // Only the owner gets here: from the cheat menu or from the profile.
+  async function modByName(name, on) {
+    const n = typeof name === 'string' ? name.trim() : ''; need(n, 'Type a name.'); await store.refresh?.({ name: n });
+    const x = store.userByName(n); need(x, `There is no player called “${n.slice(0, 20)}”.`); need(!x.owner, 'That is you. You are the owner.');
+    need(!on || !x.banned, `${x.name} is banned.`); need(!!x.mod !== on, on ? `${x.name} is already a moderator.` : `${x.name} is not a moderator.`);
+    setMod(x.id, on); return on ? `${x.name} is a moderator now.` : `${x.name} is not a moderator any more.`;
+  }
   function ban(uid, by = null) {
+    const les = lessons.get(uid); if (les) endLesson(les, 'The lesson is over.');
     store.delPic(uid).catch(e => console.error('picture:', e.message));
     store.setUser(uid, { banned: 1, mod: 0, bannedby: by }); store.delSessions(uid);
     queue.delete(uid); dropRooms(uid);
@@ -325,10 +334,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   // ---------- finding opponents ----------
   const dropRooms = uid => { for (const [k, r] of rooms) if (r.uid === uid) rooms.delete(k); };
-  const free = u => { const g = inGame.get(u.id); need(!g, 'Finish your current game first.'); };
+  const free = u => { need(!inGame.has(u.id), 'Finish your current game first.'); need(!lessons.has(u.id), 'End your lesson first.'); };
   function pair(a, b, o) { const flip = Math.random() < 0.5; return newGame({ ...o, w: { uid: flip ? a : b }, b: { uid: flip ? b : a } }); }
   function matchQueue() {
-    const list = [...queue].filter(([id]) => online(id)).map(([id, q]) => ({ id, ...q, elo: store.user(id).elo })).sort((a, b) => a.elo - b.elo);
+    const list = [...queue].filter(([id]) => online(id) && !lessons.has(id)).map(([id, q]) => ({ id, ...q, elo: store.user(id).elo })).sort((a, b) => a.elo - b.elo);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
       if (!queue.has(a.id) || !queue.has(b.id) || a.time !== b.time) continue;
@@ -336,6 +345,23 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (b.elo - a.elo <= 150 + wait / 1000 * 40) pair(a.id, b.id, { kind: 'online', time: a.time });
     }
   }
+
+  // ---------- lessons with a real coach ----------
+  const card = u => ({ name: u.name, elo: u.elo, pic: u.pic || null, mod: !!u.mod, own: !!u.owner });
+  function showLesson(l) {
+    for (const [who, uid] of [['coach', l.coach], ['student', l.student]]) {
+      push(uid, { t: 'lesson', id: l.id, role: who, friends: l.friends, coach: card(store.user(l.coach)), student: card(store.user(l.student)), here: online(who === 'coach' ? l.student : l.coach), fen: l.pos.fen(), last: l.last, legal: who === 'coach' || l.may ? l.pos.legal().map(uci) : [], check: l.pos.inCheck() ? sqName(l.pos.king(l.pos.turn)) : null, may: l.may, moves: l.moves, arrows: l.arrows[who === 'coach' ? 'student' : 'coach'], said: l.said });
+    }
+  }
+  function startLesson(coach, student, friends) {
+    for (const id of [coach, student]) { queue.delete(id); dropRooms(id); asks.delete(id); for (const [k, v] of tables) if (v === id) tables.delete(k); }
+    const l = { id: nextId++, coach, student, friends, pos: new Position(START), start: START, last: null, moves: [], hist: [], may: false, arrows: { coach: [], student: [] }, said: null };
+    lessons.set(coach, l); lessons.set(student, l); showLesson(l);
+  }
+  function endLesson(l, why) { for (const id of [l.coach, l.student]) if (lessons.get(id) === l) { lessons.delete(id); push(id, { t: 'lessonEnd', why }); } }
+  const lessonOf = u => { const l = lessons.get(u.id); need(l, 'This lesson is over.'); return l; };
+  const teach = u => { const l = lessonOf(u); need(l.coach === u.id, 'Only the coach can do that.'); return l; };
+  const wipe = l => { l.arrows = { coach: [], student: [] }; };
 
   // ---------- tournaments: two a day ----------
   function zoned(y, m, d, h) {
@@ -370,7 +396,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     const cur = all.find(x => x.start <= t && t < x.end);
     if (!cur || t - lastPair < 2000) return;
     lastPair = t;
-    const idle = store.tourTable(cur.id).filter(r => !r.out && online(r.uid) && !inGame.has(r.uid) && (rest.get(r.uid) || 0) < t);
+    const idle = store.tourTable(cur.id).filter(r => !r.out && online(r.uid) && !inGame.has(r.uid) && !lessons.has(r.uid) && (rest.get(r.uid) || 0) < t);
     while (idle.length > 1) {
       const a = idle.shift(), i = Math.max(0, idle.findIndex(b => met.get(a.uid) !== b.uid)), b = idle.splice(i, 1)[0];
       met.set(a.uid, b.uid); met.set(b.uid, a.uid);
@@ -386,7 +412,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       const off = ['w', 'b'].filter(s => g.p[s].uid && gone.has(g.p[s].uid) && t - gone.get(g.p[s].uid) > limit).sort((a, b) => gone.get(g.p[a].uid) - gone.get(g.p[b].uid));
       if (off.length) finish(g, off[0] === 'w' ? -1 : 1, 'player left');
     }
+    for (const l of new Set(lessons.values())) if ([l.coach, l.student].some(id => gone.has(id) && t - gone.get(id) > GONE_MS)) endLesson(l, 'The other person left.');
     for (const [uid, at] of gone) if (t - at > GONE_MS) { queue.delete(uid); dropRooms(uid); if (!inGame.has(uid)) gone.delete(uid); }
+    for (const [id, a] of asks) if (t - a.at > 60e3) { asks.delete(id); push(id, { t: 'askEnd', why: 'The coach did not answer.' }); push(a.coach, { t: 'askGone' }); }
+    for (const [k, id] of tables) if (!online(id)) tables.delete(k);
     matchQueue(); tourTick();
   }
 
@@ -396,13 +425,13 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     if (!conns.has(u.id)) conns.set(u.id, new Set());
     conns.get(u.id).add(c); gone.delete(u.id);
     const g = inGame.get(u.id);
-    setTimeout(() => { if (g && !g.over) show(g); }, 0);
+    setTimeout(() => { if (g && !g.over) show(g); const l = lessons.get(u.id); if (l) showLesson(l); }, 0);
     return { me: me(u), token: tok, cheats: u.owner ? CHEAT_MENU : undefined };
   }
   function logout(c) {
     unwatch(c);
     const s = conns.get(c.uid);
-    if (s) { s.delete(c); if (!s.size) { conns.delete(c.uid); gone.set(c.uid, now()); const g = inGame.get(c.uid); if (g && !g.over) show(g); } }
+    if (s) { s.delete(c); if (!s.size) { conns.delete(c.uid); gone.set(c.uid, now()); const g = inGame.get(c.uid); if (g && !g.over) show(g); const l = lessons.get(c.uid); if (l) showLesson(l); } }
     c.uid = null; c.token = null;
   }
   function session(u) { const t = token(); store.addSession(t, u.id); return t; }
@@ -487,6 +516,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (g) { if (!on) Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} }); show(g); }
       push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
     },
+    async makeMod(u, { name }) { need(u.owner, 'Unknown request.'); return { text: await modByName(name, true), mods: store.mods() }; },
     unmod(u, { id }) { need(u.owner, 'Unknown request.'); if (store.user(+id)) setMod(+id, false); return { mods: store.mods() }; },
     // Moderators can act on the player in front of them, but not on Drift or on
     // each other. The game is called off, so nobody can win points with it.
@@ -561,6 +591,53 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (!full) return { from: m.slice(0, 2) };
       helped.add(u.id + d); return { m };
     },
+    // Somebody offers to coach. Only fixed topics, no free text.
+    coachMe(u, { on, topics }) {
+      const t = Array.isArray(topics) ? TOPICS.filter(x => topics.includes(x)) : []; need(!on || t.length, 'Pick at least one thing you can teach.');
+      store.setUser(u.id, { coach: on ? t.join(',') : null }); return { coach: on ? t : null };
+    },
+    coaches(u) {
+      const list = [...conns.keys()].filter(id => id !== u.id).map(id => store.user(id)).filter(x => x?.coach && !x.banned).sort((a, b) => b.elo - a.elo).slice(0, 40);
+      return { mine: u.coach ? u.coach.split(',') : null, asked: asks.has(u.id) ? store.user(asks.get(u.id).coach)?.name : null, list: list.map(x => ({ ...card(x), topics: x.coach.split(','), busy: inGame.has(x.id) || lessons.has(x.id) })) };
+    },
+    askCoach(u, { name }) {
+      free(u); const c = store.userByName(String(name || '')); need(c?.coach && !c.banned && online(c.id) && c.id !== u.id, 'This coach is not online any more.');
+      need(!inGame.has(c.id) && !lessons.has(c.id), 'This coach is busy. Try again later.'); need(!asks.has(u.id), 'You already asked a coach. Wait for the answer.');
+      need(![...asks.values()].some(a => a.coach === c.id), 'Somebody else just asked this coach. Try again in a minute.');
+      asks.set(u.id, { coach: c.id, at: now() }); push(c.id, { t: 'ask', from: card(u) }); return {};
+    },
+    unask(u) { const a = asks.get(u.id); if (a) { asks.delete(u.id); push(a.coach, { t: 'askGone' }); } return {}; },
+    answerAsk(u, { name, yes }) {
+      const s = store.userByName(String(name || '')), a = s && asks.get(s.id); need(a?.coach === u.id, 'This question is gone.');
+      if (!yes) { asks.delete(s.id); push(s.id, { t: 'askEnd', why: `${u.name} has no time now.` }); return {}; }
+      free(u); need(online(s.id) && !inGame.has(s.id) && !lessons.has(s.id), 'This player is not there any more.'); startLesson(u.id, s.id, false); return {};
+    },
+    // A lesson with somebody you know: the coach shares a secret code. Only these
+    // lessons can use the microphone and the screen.
+    lessonHost(u) {
+      free(u); for (const [k, v] of tables) if (v === u.id) tables.delete(k);
+      let code; do { code = Array.from({ length: 6 }, () => CODE[Math.random() * CODE.length | 0]).join(''); } while (tables.has(code)); tables.set(code, u.id); return { code };
+    },
+    lessonUnhost(u) { for (const [k, v] of tables) if (v === u.id) tables.delete(k); return {}; },
+    lessonJoin(u, { code }) {
+      free(u); const id = tables.get(String(code || '').toUpperCase().trim()); need(id && online(id) && !inGame.has(id) && !lessons.has(id), 'No lesson with that code. Check it with your coach.');
+      need(id !== u.id, 'That is your own code. Send it to your student.'); startLesson(id, u.id, true); return {};
+    },
+    lessonMove(u, { m }) {
+      const l = lessonOf(u); need(l.coach === u.id || l.may, 'The coach is showing something. Wait for your turn.');
+      const all = l.pos.legal(), k = all.find(x => uci(x) === m); need(k !== undefined, 'That move is not possible.');
+      l.hist.push({ fen: l.pos.fen(), last: l.last }); if (l.hist.length > 300) l.hist.shift(); l.moves.push(l.pos.san(k, all)); l.pos.make(k); l.pos.st.length = 0; l.last = [m.slice(0, 2), m.slice(2, 4)]; wipe(l); showLesson(l); return {};
+    },
+    lessonBack(u) { const l = teach(u), h = l.hist.pop(); need(h, 'There is no move to take back.'); l.pos.load(h.fen); l.last = h.last; l.moves.pop(); wipe(l); showLesson(l); return {}; },
+    lessonBoard(u, { fen }) { const l = teach(u); l.pos.load(fen ? fenOf(String(fen)) : START); l.last = null; l.moves = []; l.hist = []; wipe(l); showLesson(l); return {}; },
+    lessonMay(u, { on }) { const l = teach(u); l.may = !!on; showLesson(l); return {}; },
+    lessonDraw(u, { arrows }) {
+      const l = lessonOf(u); need(Array.isArray(arrows) && arrows.length <= 30 && arrows.every(a => /^([a-h][1-8]){2}$/.test(a)), 'That is not an arrow.');
+      l.arrows[l.coach === u.id ? 'coach' : 'student'] = arrows; showLesson(l); return {};
+    },
+    lessonSay(u, { i }) { const l = lessonOf(u); need(PHRASES[i], 'Unknown request.'); l.said = { by: u.name, text: PHRASES[i], n: nextId++ }; showLesson(l); return {}; },
+    lessonEnd(u) { endLesson(lessonOf(u), `${u.name} ended the lesson.`); return {}; },
+    signal(u, { data }) { const l = lessonOf(u); need(l.friends, 'Microphone and screen only work in a lesson with a code.'); push(l.coach === u.id ? l.student : l.coach, { t: 'signal', data }); return {}; },
     lessons: u => ({ learned: store.learned(u.id) }),
     learned(u, { id }) { need(LESSONS.has(id), 'Unknown lesson.'); store.learn(u.id, id); return {}; },
     queue(u, { time }) { free(u); need(TIMES[time], 'Pick a time.'); dropRooms(u.id); queue.set(u.id, { time, since: now() }); return {}; },
@@ -593,7 +670,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (g.offer && g.offer !== s) finish(g, 0, 'both players agreed'); else { g.offer = s; show(g); }
       return {};
     },
-    cheat: (u, { game: id, id: ch, sq }) => cheat(u, game(u, id), ch, sq || []),
+    cheat: (u, { game: id, id: ch, sq, name }) => cheat(u, game(u, id), ch, sq || [], name),
 
     boards: u => ({ boards: store.boards(u.id) }),
     saveBoard(u, { name, fen }) {

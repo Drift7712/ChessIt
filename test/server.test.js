@@ -261,14 +261,34 @@ test('the small button is only for Drift', async () => {
 test('moderators', async () => {
   const w = setup(), d = await w.user('Drift'), m = await w.user('Mia'), b = await w.user('Bob'), n = await w.user('Nino');
   await assert.rejects(m.call('moderate', { game: 1, act: 'ban' }), /Unknown/);
-  await w.match(d, m); await d.cheat('mod'); assert.ok(m.got.some(x => x.t === 'mod' && x.on)); assert.equal(m.me().mod, true); assert.equal(d.g().players.b.mod, true); assert.equal(m.g().x, undefined);
+  await w.match(d, b); const byName = (id, name) => d.call('cheat', { game: d.g().id, id, name });
+  await assert.rejects(byName('mod', ''), /Type a name/); await assert.rejects(byName('mod', 'nobody'), /no player/); await assert.rejects(byName('mod', 'Drift'), /owner/); await assert.rejects(byName('unmod', 'Mia'), /not a moderator/);
+  assert.match((await byName('mod', 'mia')).text, /Mia is a moderator/); await assert.rejects(byName('mod', 'Mia'), /already/); assert.equal(w.store.userByName('Bob').mod || 0, 0); assert.equal(b.g().players.w.own, true); assert.equal(b.g().players.b.own, false);
+  for (const x of [m, b]) await assert.rejects(x.call('makeMod', { name: 'Bob' }), /Unknown/); await d.cheat('leave'); await w.match(d, m); assert.ok(m.got.some(x => x.t === 'mod' && x.on)); assert.equal(m.me().mod, true); assert.equal(d.g().players.b.mod, true); assert.equal(m.g().x, undefined);
   await assert.rejects(m.cheat('win'), /Unknown/); await assert.rejects(m.call('moderate', { game: m.g().id, act: 'ban' }), /cannot/); await assert.rejects(m.call('unmod', { id: 1 }), /Unknown/); await d.cheat('leave');
   const elo = x => w.store.userByName(x).elo, old = elo('Mia');
   await w.match(m, b); await m.call('moderate', { game: m.g().id, act: 'kick' }); assert.ok(b.got.some(x => x.t === 'kicked')); assert.equal(m.g().over.result, 'none'); assert.equal(elo('Mia'), old); assert.equal(elo('Bob'), 500);
   await w.match(m, b); await m.call('moderate', { game: m.g().id, act: 'ban' }); await assert.rejects(w.conn().call('login', { name: 'Bob', pass: 'password1' }), /banned/);
   const p = await d.call('profile'); assert.equal(p.banned[0].by, 'Mia'); assert.equal(p.mods[0].name, 'Mia'); assert.equal((await n.call('profile')).mods, undefined);
-  await w.match(d, n); await d.cheat('mod'); await d.cheat('leave'); await w.match(m, n); await assert.rejects(m.call('moderate', { game: m.g().id, act: 'kick' }), /cannot/); await m.call('resign', { game: m.g().id });
+  await d.call('makeMod', { name: 'Nino' }); await w.match(m, n); await assert.rejects(m.call('moderate', { game: m.g().id, act: 'kick' }), /cannot/); await m.call('resign', { game: m.g().id });
   await d.call('unmod', { id: p.mods[0].id }); assert.equal(m.me().mod, false); assert.equal((await d.call('profile')).mods.length, 1);
+});
+
+test('lessons with a real coach', async () => {
+  const w = setup(), c = await w.user('Carla'), s = await w.user('Sam'), o = await w.user('Otto'), L = x => x.got.findLast(m => m.t === 'lesson');
+  await assert.rejects(c.call('coachMe', { on: true, topics: ['call me at 123'] }), /at least one/); await c.call('coachMe', { on: true, topics: ['Tactics', 'x'] });
+  const l = await s.call('coaches'); assert.deepEqual(l.list[0].topics, ['Tactics']); assert.equal((await c.call('coaches')).list.length, 0);
+  await s.call('askCoach', { name: 'Carla' }); assert.equal(c.got.findLast(m => m.t === 'ask').from.name, 'Sam'); await assert.rejects(o.call('askCoach', { name: 'Carla' }), /Somebody else/); await assert.rejects(o.call('answerAsk', { name: 'Sam', yes: true }), /gone/);
+  await c.call('answerAsk', { name: 'Sam', yes: false }); assert.match(s.got.findLast(m => m.t === 'askEnd').why, /no time/);
+  await s.call('askCoach', { name: 'Carla' }); w.t += 61e3; w.core.tick(); assert.match(s.got.findLast(m => m.t === 'askEnd').why, /did not answer/);
+  await s.call('askCoach', { name: 'Carla' }); await c.call('answerAsk', { name: 'Sam', yes: true }); assert.equal(L(s).role, 'student'); assert.equal(L(s).friends, false);
+  await assert.rejects(s.call('lessonMove', { m: 'e2e4' }), /Wait/); await c.call('lessonMove', { m: 'e2e4' }); await c.call('lessonMay', { on: true }); await s.call('lessonMove', { m: 'e7e5' }); assert.deepEqual(L(c).moves, ['e4', 'e5']);
+  await c.call('lessonDraw', { arrows: ['g1f3'] }); assert.deepEqual(L(s).arrows, ['g1f3']); await assert.rejects(c.call('lessonDraw', { arrows: ['<b>'] }), /arrow/); await assert.rejects(s.call('lessonBack'), /Only the coach/); await c.call('lessonBack'); assert.equal(L(s).moves.length, 1);
+  await s.call('lessonSay', { i: 0 }); assert.equal(L(c).said.text, 'Hello!'); await assert.rejects(s.call('lessonSay', { i: 'my number' }), /Unknown/);
+  await assert.rejects(s.call('signal', { data: 1 }), /with a code/); await assert.rejects(s.call('bot', { id: 1 }), /End your lesson/); await assert.rejects(o.call('lessonMove', { m: 'e2e4' }), /over/);
+  await s.call('lessonEnd'); assert.ok(c.got.some(m => m.t === 'lessonEnd'));
+  const { code } = await c.call('lessonHost'); await o.call('lessonJoin', { code: code.toLowerCase() }); assert.equal(L(o).friends, true); await o.call('signal', { data: { hi: 1 } }); assert.deepEqual(c.got.findLast(m => m.t === 'signal').data, { hi: 1 }); assert.ok(!s.got.some(m => m.t === 'signal'));
+  w.core.close(o); w.t += 61e3; w.core.tick(); assert.match(c.got.findLast(m => m.t === 'lessonEnd').why, /left/);
 });
 
 test('Drift: kick and ban', async () => {
@@ -287,7 +307,7 @@ test('every cheat leaves a playable game', async () => {
   const w = setup(), d = await w.user('Drift'), log = console.error; let worked = new Set(), crash = 0;
   console.error = e => { crash++; log(e); };
   for (let round = 0; round < 12; round++) for (const c of CHEATS) {
-    if (c.id === 'ban' || c.id === 'auto') continue;
+    if (['ban', 'auto', 'mod', 'unmod'].includes(c.id)) continue;
     const b = w.conn(); await b.call('register', { name: `p${round}_${c.id}`, pass: 'password1' });
     await w.match(d, b, { color: round % 2 ? 'w' : 'b' });
     const mv = async () => { for (const x of [d, b]) { const g = x.g(); if (!g.over && g.legal.length) { await x.move(g.legal[Math.random() * g.legal.length | 0]); return; } } };
@@ -303,7 +323,7 @@ test('every cheat leaves a playable game', async () => {
     if (!d.g().over) await d.call('resign', { game: d.g().id });
   }
   console.error = log; assert.equal(crash, 0);
-  assert.deepEqual(CHEATS.map(c => c.id).filter(i => !worked.has(i) && i !== 'ban' && i !== 'auto'), []);
+  assert.deepEqual(CHEATS.map(c => c.id).filter(i => !worked.has(i) && !['ban', 'auto', 'mod', 'unmod'].includes(i)), []);
 });
 
 test('two tournaments a day, winner gets the cup', async () => {

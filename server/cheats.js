@@ -109,7 +109,8 @@ export const CHEATS = [
   C('End game', 'win', 'Win now', 'You win this game', c => c.end(c.me, 'the game has ended')),
   C('End game', 'draw', 'Force a draw', 'The game ends in a draw', c => c.end(0, 'the game has ended')),
   C('End game', 'leave', 'Vanish', 'Ends the game, nothing is counted', c => c.end(null, 'the game has ended')),
-  C('Players', 'mod', 'Make moderator', 'They get the MOD title and can kick and ban. Again: take it away', c => c.mod(), { sure: true }),
+  C('Players', 'mod', 'Make moderator', 'Type any name: that player gets the MOD title and can kick and ban', c => c.mod(true), { ask: 'Who should be a moderator?' }),
+  C('Players', 'unmod', 'Remove moderator', 'Type the name of a moderator to take it away', c => c.mod(false), { ask: 'Who should not be a moderator any more?' }),
 
   C('End game', 'nopic', 'Remove their picture', 'Deletes a profile picture that is not okay', c => c.nopic(), { sure: true }),
   C('End game', 'kick', 'Kick player', 'Throws them out and you win', c => c.kick(), { sure: true }),

@@ -69,7 +69,7 @@ export async function createApp({ store, engines, env, root }) {
   const limited = (key, max, ms) => { const t = Date.now(), h = hits.get(key); if (!h || h.until < t) { hits.set(key, { n: 1, until: t + ms }); return false; } return ++h.n > max; };
   setInterval(() => { const t = Date.now(); for (const [k, h] of hits) if (h.until < t) hits.delete(k); }, 60e3).unref();
 
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16384 });
   wss.on('connection', (ws, req) => {
     const ip = addr(req);
     const c = { send: o => ws.readyState === 1 && ws.send(JSON.stringify(o)) };
@@ -82,7 +82,7 @@ export async function createApp({ store, engines, env, root }) {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (['login', 'register', 'setEmail', 'confirmEmail'].includes(m.t) && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
-      if (m.t === 'join' && limited('join' + ip, 30, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
+      if ((m.t === 'join' || m.t === 'lessonJoin') && limited('join' + ip, 30, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
       core.handle(c, m);
     });
     ws.on('close', () => core.close(c));

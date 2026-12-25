@@ -131,7 +131,7 @@ export class Board {
     const sq = this.at(e); if (!sq) return;
     if (this.s.pick && !(this.s.edit && this.map[sq] && this.s.hand)) { this.on.pick?.(sq); return; }
     if (this.s.premove) this.on.pre(null); // touching the board cancels a premove
-    if (this.own.length && !this.sel && !this.mine(sq)) this.own = []; // a click beside your pieces wipes the arrows
+    if (this.own.length && !this.sel && !this.mine(sq)) { this.own = []; this.on.draw?.([]); } // a click beside your pieces wipes the arrows
     const can = this.s.edit ? this.map[sq] : (this.s.active || this.s.pre) && this.mine(sq);
     if (!can) { this.tap(sq); return; }
     this.was = this.sel === sq; if (!this.s.edit) this.sel = sq; this.marks();
@@ -148,7 +148,7 @@ export class Board {
   up(e) {
     if (this.line) {
       const m = this.line.from + this.line.to; this.line = null;
-      if (this.at(e)) this.own = this.own.includes(m) ? this.own.filter(x => x !== m) : [...this.own, m]; // the same arrow again removes it
+      if (this.at(e)) { this.own = this.own.includes(m) ? this.own.filter(x => x !== m) : [...this.own, m]; this.on.draw?.(this.own); } // the same arrow again removes it
       this.marks(); if (this.pen) { this.pen = false; this.on.penDone?.(); } return;
     }
     const d = this.drg; this.drg = null; if (!d) return;

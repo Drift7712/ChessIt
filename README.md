@@ -78,9 +78,13 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 `tools/lessons.txt` lists every lesson: name, side, player and idea. After a change, download `a.tsv` to `e.tsv` from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0) and run `node tools/build-lessons.mjs <that folder>`. It stops if a name or move is wrong.
 
+## Lessons with real players
+
+Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other can only use ready-made sentences (`public/js/phrases.js`). Microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. Without a TURN server, voice and screen do not work on some strict networks.
+
 ## Moderators
 
-Drift makes somebody a moderator with the cheat "Make moderator" and can undo it in the profile. Moderators have the title MOD and can kick, ban or remove the picture of the player they are playing, but not of Drift or of another moderator. They do not get the cheats.
+Only Drift, who has the title OWNER, can make somebody a moderator or undo it: by typing a name, in the profile or with a cheat. Moderators have the title MOD and can kick, ban or remove the picture of the player they are playing, but not of Drift or of another moderator. They do not get the cheats.
 
 ## Code
 

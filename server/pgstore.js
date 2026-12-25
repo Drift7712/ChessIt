@@ -64,7 +64,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     delUser(id) { dropUser(id); touch('user', id); },
     banned: () => [...users.values()].filter(u => u.banned).map(({ id, name, bannedby }) => ({ id, name, by: bannedby || null })),
     mods: () => [...users.values()].filter(u => u.mod).map(({ id, name }) => ({ id, name })),
-    top: () => [...users.values()].filter(u => !u.banned && u.wins + u.losses + u.draws).sort((a, b) => b.elo - a.elo).slice(0, 20).map(({ name, elo, streak, cups, pic, mod }) => ({ name, elo, streak, cups, pic, mod: mod || 0 })),
+    top: () => [...users.values()].filter(u => !u.banned && u.wins + u.losses + u.draws).sort((a, b) => b.elo - a.elo).slice(0, 20).map(({ name, elo, streak, cups, pic, mod, owner }) => ({ name, elo, streak, cups, pic, mod: mod || 0, own: owner })),
     // One picture per player. The id is random and changes with every upload.
     async setPic(uid, mime, data) {
       const id = crypto.randomBytes(12).toString('hex'); await flush(); // the account itself must be saved first
@@ -91,7 +91,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     joinTour(tid, uid) { (tour(tid).players[uid] ||= { score: 0, wins: 0, games: 0 }).out = 0; touch('tour', tid); },
     leaveTour(tid, uid) { const t = tours.get(tid); if (!t?.players[uid]) return; if (t.players[uid].games) t.players[uid].out = 1; else delete t.players[uid]; touch('tour', tid); },
     tourScore(tid, uid, pts, win) { const p = tour(tid).players[uid]; if (p) { p.score += pts; p.wins += win; p.games++; touch('tour', tid); } },
-    tourTable: tid => Object.entries(tours.get(tid)?.players || {}).map(([uid, p]) => { const u = users.get(+uid); return u && !u.banned && { uid: +uid, ...p, name: u.name, elo: u.elo, mod: u.mod || 0 }; }).filter(Boolean).sort((a, b) => b.score - a.score || b.wins - a.wins || a.games - b.games || a.elo - b.elo || a.uid - b.uid),
+    tourTable: tid => Object.entries(tours.get(tid)?.players || {}).map(([uid, p]) => { const u = users.get(+uid); return u && !u.banned && { uid: +uid, ...p, name: u.name, elo: u.elo, mod: u.mod || 0, own: u.owner }; }).filter(Boolean).sort((a, b) => b.score - a.score || b.wins - a.wins || a.games - b.games || a.elo - b.elo || a.uid - b.uid),
     flush, async close() { await flush(); if (dirty.size) await flush(); },
   };
 }
