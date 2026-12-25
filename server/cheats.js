@@ -96,6 +96,10 @@ export const CHEATS = [
   C('Turns', 'shield', 'Shield', 'Tap your piece: it cannot be taken', c => { c.x.shield.add(c.sq[0]); return { text: 'That piece is safe for the rest of the game.' }; }, { need: 'own' }),
   C('Turns', 'shieldall', 'Shield everything', 'None of your pieces can be taken', c => { list(c, p => p > 0).forEach(s => c.x.shield.add(s)); return { text: 'Your whole army is shielded.' }; }),
 
+  // Switches: they stay on, also in the next games, until they are tapped again.
+  C('Stats', 'keepboth', 'No effect on both', 'ELO and streak stay the same for both (on/off)', c => c.keep('both')),
+  C('Stats', 'keepopp', 'No effect on opponent', 'Only your ELO and streak change (on/off)', c => c.keep('opp')),
+  C('Stats', 'keepme', 'No effect on you', 'Only their ELO and streak change (on/off)', c => c.keep('me')),
   C('Stats', 'e50', '+50 ELO', 'Only changes your own ELO', c => c.stats(u => ({ elo: u.elo + 50 }))),
   C('Stats', 'e500', '+500 ELO', 'Only changes your own ELO', c => c.stats(u => ({ elo: u.elo + 500 }))),
   C('Stats', 's5', '+5 streak', 'Only changes your own streak', c => c.stats(u => ({ streak: u.streak + 5 }))),

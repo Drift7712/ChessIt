@@ -63,7 +63,7 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 ## Rules worth knowing
 
 - New players start at 500 ELO. Bot, online, tournament and private games count for ELO and streak. Games on editor boards do not.
-- Drift's opponents never win or lose ELO, streak or record; only Drift's numbers change.
+- Games against Drift count for both players, also when a power is used. Drift has three switches in the cheat menu to protect the opponent, Drift or both. They stay on until they are switched off, and do nothing while the cheats are off.
 - Restarting the server ends games in progress without a result.
 
 ## Puzzle of the day

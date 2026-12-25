@@ -90,7 +90,7 @@ test('bot game plays to an answer', async () => {
   await a.call('resign', { game: a.g().id }); assert.ok(a.me().elo < 500);
 });
 
-test('Drift: opponent keeps ELO and streak, and never sees cheats', async () => {
+test('Drift: ELO rules, and the opponent never sees cheats', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   w.store.setUser(w.store.userByName('Bob').id, { streak: 4 });
   await w.match(d, b);
@@ -101,10 +101,19 @@ test('Drift: opponent keeps ELO and streak, and never sees cheats', async () => 
   for (const word of ['cheat', 'shield', 'frozen', '"x"', 'extra', 'owner":true', 'arrows']) assert.ok(!seen.includes(word), word);
   await d.cheat('win');
   assert.doesNotMatch(b.g().over.why, /drift|cheat|power/i);
-  assert.equal(b.me().elo, 500); assert.equal(b.me().streak, 4); assert.equal(b.me().losses, 0);
-  assert.equal(d.me().elo, 520); assert.equal(d.me().streak, 1);
-  await w.match(d, b); await d.call('resign', { game: d.g().id });
-  assert.equal(b.me().elo, 500); assert.equal(b.me().streak, 4); assert.equal(d.me().streak, 0); assert.ok(d.me().elo < 520);
+  // A game against Drift counts for both...
+  const elo = c => w.store.userByName(c === d ? 'Drift' : 'Bob');
+  assert.equal(elo(b).elo, 480); assert.equal(elo(b).streak, 0); assert.equal(elo(b).losses, 1); assert.equal(elo(d).elo, 520); assert.equal(elo(d).streak, 1);
+  // ...unless one of the switches is on. They stay on for the next game.
+  const play = async (...ids) => { await w.match(d, b); for (const i of ids) await d.cheat(i); const before = [elo(d), elo(b)]; await d.cheat('win'); const now = [elo(d), elo(b)]; return now.map((x, i) => x.elo !== before[i].elo || x.streak !== before[i].streak || x.losses !== before[i].losses); };
+  assert.deepEqual(await play('keepopp'), [true, false]); assert.equal(b.g().over.counted, false);
+  assert.deepEqual(await play(), [true, false]);
+  assert.deepEqual(await play('keepboth'), [false, false]);
+  assert.deepEqual(await play('keepme'), [false, true]);
+  assert.deepEqual(await play('keepme'), [true, true]); // tapped again: off
+  assert.ok(!JSON.stringify(b.got).includes('keep'));
+  // With the cheats switched off it is a normal game.
+  await play('keepopp'); await d.call('cheats', { on: false }); await w.match(d, b); const old = elo(b).elo; await b.call('resign', { game: b.g().id }); assert.ok(elo(b).elo < old);
 });
 
 test('Drift: turn cheats', async () => {

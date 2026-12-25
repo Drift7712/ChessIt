@@ -278,7 +278,7 @@ function drawCheats() {
     el.innerHTML = '<button class="btn sm full" id="c-on">Turn cheats on</button>'; $('#c-on').onclick = () => quiet(act('cheats', { on: true })); return;
   }
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
-  const x = S.game.x, on = { auto: x.auto, stop: x.noClock, free: x.free };
+  const x = S.game.x, on = { keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
   el.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">${x.extra ? `${x.extra} extra move${x.extra > 1 ? 's' : ''}` : ''}</span><button class="btn sm" id="c-off">Turn off</button><button class="btn sm" id="tg">${G.open ? 'Hide' : 'Show'}</button></div>${G.open ? `<input id="cq" placeholder="Search ${S.cheats.length} cheats" aria-label="Search cheats" value="${esc(G.q || '')}"><div class="list"></div>` : ''}</div>`;
   $('#c-off').onclick = () => { G.pick = null; pickTip(); quiet(act('cheats', { on: false }).then(() => toast('Cheats are off. You play fair now.'))); };

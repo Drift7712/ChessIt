@@ -17,12 +17,12 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
   // Columns added later; older files do not have them yet.
-  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
+  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name=?`).get(c.split(' ')[0])) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
   }
   const cache = {};
   const q = s => cache[s] ||= db.prepare(s);
-  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat'];
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe'];
   return {
     user: id => q('SELECT * FROM users WHERE id=?').get(id),
     userByName: n => q('SELECT * FROM users WHERE name=?').get(n),

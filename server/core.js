@@ -81,7 +81,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       clock: g.clock && { ...g.clock, run: g.over || (uid === g.owner && g.x.noClock && mine) ? null : side(g.pos.turn) },
       players: { w: P(g.p.w), b: P(g.p.b) }, offer: g.offer, over: g.over?.[you] || null, viewers: g.viewers?.size || 0,
     };
-    if (uid === g.owner && cheatsOn(g)) { const x = g.x; v.x = { free: x.free, auto: x.auto, noClock: x.noClock, extra: x.extra, shield: [...x.shield].map(sqName), frozen: Object.keys(x.frozen).map(s => sqName(+s)) }; }
+    if (uid === g.owner && cheatsOn(g)) { const x = g.x; v.x = { keep: store.user(uid).safe || null, free: x.free, auto: x.auto, noClock: x.noClock, extra: x.extra, shield: [...x.shield].map(sqName), frozen: Object.keys(x.frozen).map(s => sqName(+s)) }; }
     return v;
   }
   // ---------- watching ----------
@@ -205,15 +205,16 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   function finish(g, res, why) {
     if (g.over) return;
     settle(g); games.delete(g.id);
-    const fair = !g.owner, out = {};
+    // Drift can protect the ELO and streak of one player, or of both.
+    const safe = cheatsOn(g) ? store.user(g.owner).safe : null, out = {};
+    const counts = p => !g.casual && safe !== 'both' && safe !== (p.uid === g.owner ? 'me' : 'opp');
     for (const s of ['w', 'b']) {
       const p = g.p[s], o = g.p[s === 'w' ? 'b' : 'w'];
       if (p.bot) continue;
       const pts = res === null ? null : res === 0 ? 0.5 : side(res) === s ? 1 : 0;
       let delta = 0;
       const u = store.user(p.uid);
-      // Playing Drift never touches the other player's ELO, streak or record.
-      if (pts !== null && !g.casual && u && (fair || p.uid === g.owner)) {
+      if (pts !== null && u && counts(p)) {
         const K = u.wins + u.losses + u.draws < 20 ? 40 : 24;
         delta = Math.round(K * (pts - 1 / (1 + 10 ** ((o.elo - p.elo) / 400))));
         if (pts === 1) delta = Math.max(1, delta);
@@ -224,7 +225,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (pts !== null && u) store.addGame(p.uid, { opp: o.name, oppElo: o.elo, kind: g.custom ? 'custom' : g.kind, result: pts === 1 ? 'win' : pts ? 'draw' : 'loss', delta });
       if (g.tid && pts !== null && u && !store.tour(g.tid).done) store.tourScore(g.tid, p.uid, pts * 2, pts === 1 ? 1 : 0);
       const after = u && store.user(p.uid);
-      out[s] = { result: pts === null ? 'none' : pts === 1 ? 'win' : pts ? 'draw' : 'loss', why, delta, elo: after?.elo, streak: after?.streak, counted: pts !== null && !g.casual && (fair || p.uid === g.owner), tour: !!g.tid && g.left !== p.uid };
+      out[s] = { result: pts === null ? 'none' : pts === 1 ? 'win' : pts ? 'draw' : 'loss', why, delta, elo: after?.elo, streak: after?.streak, counted: pts !== null && counts(p), tour: !!g.tid && g.left !== p.uid };
       rest.set(p.uid, now() + 6000);
       if (inGame.get(p.uid) === g) inGame.delete(p.uid);
     }
@@ -264,6 +265,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       },
       undo() { rewind(g, mine); return { done: true }; },
       async nopic() { need(!opp.bot, 'Bots have no picture.'); await store.delPic(opp.uid); showPic(opp.uid); return { text: `The picture of ${opp.name} is gone.` }; },
+      keep(v) {
+        const on = store.user(u.id).safe !== v; store.setUser(u.id, { safe: on ? v : null });
+        return { text: !on ? 'Off. ELO and streak count for both of you again.' : { both: 'On. Nobody wins or loses ELO or streak.', opp: 'On. Only your ELO and streak change.', me: 'On. Only their ELO and streak change.' }[v] };
+      },
       stats(f) { const o = f(u), n = { ...o }; if (o.elo) n.peak = Math.max(u.peak, o.elo); if (o.streak) n.best = Math.max(u.best, o.streak); store.setUser(u.id, n); const a = store.user(u.id); Object.assign(g.p[side(mine)], { elo: a.elo, streak: a.streak }); push(u.id, { t: 'me', me: me(a) }); return { text: `You now have ${a.elo} ELO and a streak of ${a.streak}.` }; },
       end(r, why) { finish(g, r, why); return { done: true }; },
       kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, mine, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
