@@ -312,6 +312,16 @@ test('voice survives packing', () => {
   let err = 0, all = 0; f.forEach((x, i) => { err += (x - g[i]) ** 2; all += x * x; }); assert.ok(err / all < .01, 'noise ' + err / all);
 });
 
+test('hiding the title', async () => {
+  const w = setup(), d = await w.user('Drift'), m = await w.user('Mia'), b = await w.user('Bob'), top = async n => (await b.call('profile')).top.find(u => u.name === n);
+  await assert.rejects(b.call('hideTag', { on: true }), /Unknown/); await d.call('makeMod', { name: 'Mia' });
+  await w.match(d, m); await d.call('resign', { game: d.g().id }); assert.ok((await top('Drift')).own); assert.ok((await top('Mia')).mod);
+  await w.match(d, m); await d.call('hideTag', { on: true }); await m.call('hideTag', { on: true });
+  assert.equal(m.g().players.w.own, false); assert.equal(d.g().players.b.mod, false); assert.equal(m.g().players.b.mod, false); assert.ok(!(await top('Drift')).own); assert.ok(!(await top('Mia')).mod); await d.cheat('leave');
+  await w.match(m, b); assert.equal(b.g().players.w.mod, false); await m.call('moderate', { game: m.g().id, act: 'kick' }); // the powers stay
+  await m.call('hideTag', { on: false }); assert.ok((await top('Mia')).mod);
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

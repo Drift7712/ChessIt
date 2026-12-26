@@ -36,9 +36,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   const online = uid => conns.has(uid);
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
-  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, mod: !!u.mod, pic: u.pic || null, email: u.email || null });
+  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, mod: !!u.mod, hideTag: !!u.hidetag, pic: u.pic || null, email: u.email || null });
 
-  const isMod = p => !p.bot && !!store.user(p.uid)?.mod, isOwn = p => !p.bot && !!store.user(p.uid)?.owner; // titles next to a name
+  // Titles next to a name, unless that player hides them.
+  const tag = (p, k) => { const u = p.bot ? null : store.user(p.uid); return !!u && !u.hidetag && !!u[k]; }, isMod = p => tag(p, 'mod'), isOwn = p => tag(p, 'owner');
 
   // ---------- games ----------
   function newGame({ kind, w, b, fen = null, time = 'none', tid = null }) {
@@ -352,7 +353,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
 
   // ---------- lessons with a real coach ----------
-  const card = u => ({ name: u.name, elo: u.elo, pic: u.pic || null, mod: !!u.mod, own: !!u.owner });
+  const card = u => ({ name: u.name, elo: u.elo, pic: u.pic || null, mod: !u.hidetag && !!u.mod, own: !u.hidetag && !!u.owner });
   function showLesson(l) {
     for (const [who, uid] of [['coach', l.coach], ['student', l.student]]) {
       push(uid, { t: 'lesson', id: l.id, role: who, friends: l.friends, coach: card(store.user(l.coach)), student: card(store.user(l.student)), here: online(who === 'coach' ? l.student : l.coach), fen: l.pos.fen(), last: l.last, legal: who === 'coach' || l.may ? l.pos.legal().map(uci) : [], check: l.pos.inCheck() ? sqName(l.pos.king(l.pos.turn)) : null, may: l.may, moves: l.moves, arrows: l.arrows[who === 'coach' ? 'student' : 'coach'], said: l.said, chat: l.chat, mic: l.mic });
@@ -526,6 +527,11 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       store.setUser(u.id, { nocheat: on ? 0 : 1 });
       if (g) { if (!on) Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} }); show(g); }
       push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
+    },
+    // The owner and moderators can hide their title. They keep their powers.
+    hideTag(u, { on }) {
+      need(u.owner || u.mod, 'Unknown request.'); store.setUser(u.id, { hidetag: on ? 1 : 0 }); push(u.id, { t: 'me', me: me(store.user(u.id)) });
+      const g = inGame.get(u.id), l = lessons.get(u.id); if (g && !g.over) show(g); if (l) showLesson(l); return {};
     },
     async makeMod(u, { name }) { need(u.owner, 'Unknown request.'); return { text: await modByName(name, true), mods: store.mods() }; },
     unmod(u, { id }) { need(u.owner, 'Unknown request.'); if (store.user(+id)) setMod(+id, false); return { mods: store.mods() }; },
