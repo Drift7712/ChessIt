@@ -84,7 +84,7 @@ Anybody can offer to be a coach (Learn > Learn with a real player). Both see one
 
 ## Moderators
 
-Only Drift, who has the title OWNER, can make somebody a moderator or undo it: by typing a name, in the profile or with a cheat. Moderators have the title MOD and can kick, ban or remove the picture of the player they are playing, but not of Drift or of another moderator. They do not get the cheats. Drift and moderators can hide their title in their profile.
+Only Drift, who has the title OWNER, can make somebody a moderator or undo it: by typing a name, in the profile or with a cheat. Moderators have the title MOD and can kick, ban or remove the picture of the player they are playing, but not of Drift or of another moderator. They have the cheat menu too, without "Make moderator" and "Remove moderator". Against Drift only Drift has the menu; two moderators against each other play a normal game. Drift and moderators can hide their title in their profile.
 
 ## Code
 

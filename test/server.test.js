@@ -322,6 +322,21 @@ test('hiding the title', async () => {
   await m.call('hideTag', { on: false }); assert.ok((await top('Mia')).mod);
 });
 
+test('moderators have the cheat menu in games', async () => {
+  const w = setup(), d = await w.user('Drift'), m = await w.user('Mia'), n = await w.user('Nino'), b = await w.user('Bob'), elo = x => w.store.userByName(x).elo;
+  await w.match(m, b); assert.equal(m.g().x, undefined); await assert.rejects(m.cheat('sq', 'e4'), /Unknown/);
+  await d.call('makeMod', { name: 'Mia' }); assert.ok(m.g().x); const menu = m.got.findLast(x => x.t === 'mod').cheats; assert.ok(menu.length > 70); assert.ok(!menu.some(c => ['mod', 'unmod'].includes(c.id))); // in the middle of a game
+  await m.cheat('sq', 'e4'); assert.match(b.g().fen, /4Q3/); assert.equal(b.g().x, undefined); await assert.rejects(b.cheat('best'), /Unknown/);
+  for (const id of ['mod', 'unmod']) await assert.rejects(m.call('cheat', { game: m.g().id, id, name: 'Bob' }), /Unknown/);
+  await m.cheat('shield', 'e4'); await d.call('unmod', { id: w.store.userByName('Mia').id }); assert.equal(m.g().x, undefined); await assert.rejects(m.cheat('win'), /Unknown/); assert.equal(m.got.findLast(x => x.t === 'mod').cheats, undefined);
+  await d.call('makeMod', { name: 'Mia' }); assert.deepEqual(m.g().x.shield, []); await m.cheat('win'); assert.equal(m.g().over.result, 'win'); assert.equal(elo('Bob'), 480); assert.doesNotMatch(b.g().over.why, /cheat|moderator/i);
+  await w.match(m, b); await m.call('cheats', { on: false }); assert.equal(m.g().x, undefined); await m.call('cheats', { on: true }); await m.cheat('keepopp'); await m.cheat('win'); assert.equal(elo('Bob'), 480);
+  await w.match(m, d); assert.equal(m.g().x, undefined); assert.ok(d.g().x); await assert.rejects(m.cheat('ban'), /Unknown/); await d.cheat('leave'); // never against Drift
+  await d.call('makeMod', { name: 'Nino' }); await w.match(m, n); assert.equal(m.g().x, undefined); assert.equal(n.g().x, undefined); await m.call('resign', { game: m.g().id });
+  const old = elo('Mia'); await w.match(m, b); await m.cheat('ban'); assert.equal(elo('Mia'), old); assert.equal((await d.call('profile')).banned[0].by, 'Mia');
+  const l = await w.conn().call('login', { name: 'Mia', pass: 'password1' }); assert.equal(l.cheats.length, menu.length);
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));

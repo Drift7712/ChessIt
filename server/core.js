@@ -7,7 +7,7 @@ import { OPENINGS } from '../public/js/openings.js';
 import { explain, pieceOn } from '../public/js/explain.js';
 import { PHRASES, TOPICS } from '../public/js/phrases.js';
 import { PUZZLES } from './puzzles.js';
-import { CHEATS, CHEAT_MENU } from './cheats.js';
+import { CHEATS, CHEAT_MENU, MOD_MENU } from './cheats.js';
 
 export const TIMES = { '3+2': [3, 2], '5+0': [5, 0], '10+0': [10, 0], none: null };
 const OWNER = 'Drift', TOP = 2000; // both players at least this strong: a top game
@@ -36,7 +36,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
 
   const online = uid => conns.has(uid);
   const push = (uid, msg) => conns.get(uid)?.forEach(c => c.send(msg));
-  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: u.owner ? !u.nocheat : undefined, tiny: u.owner ? !!u.tiny : undefined, mod: !!u.mod, hideTag: !!u.hidetag, pic: u.pic || null, email: u.email || null });
+  const me = u => ({ name: u.name, elo: u.elo, peak: u.peak, streak: u.streak, best: u.best, wins: u.wins, losses: u.losses, draws: u.draws, cups: u.cups, board: u.board, pieces: u.pieces, owner: !!u.owner, cheats: staff(u) ? !u.nocheat : undefined, tiny: staff(u) ? !!u.tiny : undefined, mod: !!u.mod, hideTag: !!u.hidetag, pic: u.pic || null, email: u.email || null });
 
   // Titles next to a name, unless that player hides them.
   const tag = (p, k) => { const u = p.bot ? null : store.user(p.uid); return !!u && !u.hidetag && !!u[k]; }, isMod = p => tag(p, 'mod'), isOwn = p => tag(p, 'owner');
@@ -54,15 +54,22 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       if (p.bot) continue;
       const u = store.user(p.uid);
       Object.assign(p, { name: u.name, elo: u.elo, streak: u.streak, pic: u.pic || null });
-      if (u.owner) { g.owner = p.uid; g.ownerSide = s === 'w' ? 1 : -1; }
       conns.get(p.uid)?.forEach(unwatch); inGame.set(p.uid, g); queue.delete(p.uid); dropRooms(p.uid);
     }
-    games.set(g.id, g);
+    pickCheater(g); games.set(g.id, g);
     changed(g);
     return g;
   }
   const botSide = b => ({ bot: b, name: b.name, elo: b.elo });
-  const cheatsOn = g => g.owner && !store.user(g.owner)?.nocheat && (cheatsInTours || g.kind !== 'tour');
+  const staff = u => !!u && !!(u.owner || u.mod), power = u => staff(u) && !u.nocheat, menuOf = u => (u.owner ? CHEAT_MENU : u.mod ? MOD_MENU : undefined);
+  // Who has the cheat menu in this game (g.owner): Drift, or else a moderator. Two
+  // moderators against each other play a normal game.
+  function pickCheater(g) {
+    const [a, b] = ['w', 'b'].map(s => { const u = g.p[s].uid && store.user(g.p[s].uid); return staff(u) ? { u, side: s === 'w' ? 1 : -1 } : null; });
+    const c = [a, b].find(x => x?.u.owner) || (a && b ? null : a || b);
+    if (c) { g.owner = c.u.id; g.ownerSide = c.side; }
+  }
+  const cheatsOn = g => g.owner && power(store.user(g.owner)) && (cheatsInTours || g.kind !== 'tour');
 
   // Legal moves after shields and frozen pieces. The opponent's screen gets this
   // list, so a shielded piece simply never shows up as something to take.
@@ -268,9 +275,9 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     return sq;
   }
   async function cheat(u, g, id, squares, name) {
-    need(u.owner && g.owner === u.id && cheatsOn(g), 'Unknown request.');
+    need(staff(u) && g.owner === u.id && cheatsOn(g), 'Unknown request.');
     const def = CHEATS.find(c => c.id === id);
-    need(def, 'Unknown cheat.');
+    need(def && (u.owner || def.group !== 'Players'), 'Unknown cheat.');
     const mine = g.ownerSide, pos = g.pos;
     const sq = picked(def, squares, pos, mine);
     const oppSide = side(-mine), opp = g.p[oppSide];
@@ -299,11 +306,11 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       stats(f) { const o = f(u), n = { ...o }; if (o.elo) n.peak = Math.max(u.peak, o.elo); if (o.streak) n.best = Math.max(u.best, o.streak); store.setUser(u.id, n); const a = store.user(u.id); Object.assign(g.p[side(mine)], { elo: a.elo, streak: a.streak }); push(u.id, { t: 'me', me: me(a) }); return { text: `You now have ${a.elo} ELO and a streak of ${a.streak}.` }; },
       end(r, why) { finish(g, r, why); return { done: true }; },
       async mod(on) { return { text: await modByName(name, on) }; },
-      kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, mine, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
+      kick() { if (!opp.bot) push(opp.uid, { t: 'kicked' }); finish(g, u.owner ? mine : null, opp.bot ? 'bot was kicked' : 'player was kicked'); return { done: true }; },
       ban() {
         need(!opp.bot, 'Bots have no account to ban. Use Kick.');
-        finish(g, mine, 'player was banned'); ban(opp.uid);
-        return { done: true, text: `${opp.name} is banned. You can undo it in your profile.` };
+        finish(g, u.owner ? mine : null, 'player was banned'); ban(opp.uid, u.owner ? null : u.name); // a moderator wins nothing with it
+        return { done: true, text: u.owner ? `${opp.name} is banned. You can undo it in your profile.` : `${opp.name} is banned. Drift can undo it.` };
       },
     };
     const before = def.board && Int8Array.from(pos.b), bt = pos.turn, bc = pos.castle;
@@ -322,7 +329,14 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
   // Tell a player, and whoever they are playing, about a new or removed picture.
   function showPic(uid) { const u = store.user(uid), g = inGame.get(uid); push(uid, { t: 'me', me: me(u) }); if (g && !g.over) { g.p[g.p.w.uid === uid ? 'w' : 'b'].pic = u.pic || null; show(g); } }
-  function setMod(uid, on) { store.setUser(uid, { mod: on ? 1 : 0 }); push(uid, { t: 'mod', on }); push(uid, { t: 'me', me: me(store.user(uid)) }); const g = inGame.get(uid); if (g && !g.over) show(g); }
+  const powersOff = g => Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} });
+  function setMod(uid, on) {
+    const g = inGame.get(uid), live = g && !g.over; if (live) settle(g);
+    store.setUser(uid, { mod: on ? 1 : 0 });
+    if (live && !on && g.owner === uid) powersOff(g);
+    if (live && !g.owner) pickCheater(g);
+    const u = store.user(uid); push(uid, { t: 'mod', on, cheats: menuOf(u) }); push(uid, { t: 'me', me: me(u) }); if (live) show(g);
+  }
   // Only the owner gets here: from the cheat menu or from the profile.
   async function modByName(name, on) {
     const n = typeof name === 'string' ? name.trim() : ''; need(n, 'Type a name.'); await store.refresh?.({ name: n });
@@ -372,7 +386,6 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   // Drift and moderators keep a menu while they coach: hints that only they see,
   // and changes to the lesson board. "Yours" is the side to move. No ELO involved.
   const POWERS = CHEATS.filter(c => ['best', 'top3', 'score', 'plan', 'danger', 'loot'].includes(c.id) || (['Summon', 'Upgrade', 'Sabotage', 'Steal', 'Move'].includes(c.group) && !['revive', 'free'].includes(c.id)));
-  const power = u => (u.owner && !u.nocheat) || (u.mod && !u.owner);
   const wipe = l => { l.arrows = { coach: [], student: [] }; };
 
   // ---------- tournaments: two a day ----------
@@ -438,7 +451,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     conns.get(u.id).add(c); gone.delete(u.id);
     const g = inGame.get(u.id);
     setTimeout(() => { if (g && !g.over) show(g); const l = lessons.get(u.id); if (l) showLesson(l); }, 0);
-    return { me: me(u), token: tok, cheats: u.owner ? CHEAT_MENU : undefined };
+    return { me: me(u), token: tok, cheats: menuOf(u) };
   }
   function logout(c) {
     unwatch(c);
@@ -522,10 +535,10 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     // Drift can switch the cheats off to play fair, and on again, also while a game
     // is going on. The switch is on the profile, and on the small button if wanted.
     cheats(u, { on }) {
-      need(u.owner, 'Unknown request.'); const g = inGame.get(u.id);
+      need(staff(u), 'Unknown request.'); const g = inGame.get(u.id);
       if (g) settle(g);
       store.setUser(u.id, { nocheat: on ? 0 : 1 });
-      if (g) { if (!on) Object.assign(g.x, { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {} }); show(g); }
+      if (g) { if (!on) powersOff(g); show(g); }
       push(u.id, { t: 'me', me: me(store.user(u.id)) }); return {};
     },
     // The owner and moderators can hide their title. They keep their powers.

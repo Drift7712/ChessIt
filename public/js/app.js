@@ -349,7 +349,7 @@ function clocks(g = S.game) {
   for (const el of document.querySelectorAll('.clk')) { const c = el.dataset.c, run = g.clock.run === c, ms = g.clock[c] - (run ? Date.now() - g.got : 0); el.textContent = fmt(ms); el.className = `clk ${run ? 'run' : ''} ${ms < 15000 ? 'low' : ''}`; }
 }
 
-// ---------- Drift's menu (the list comes from the server, only for the owner) ----------
+// ---------- the cheat menu (the list comes from the server, only for the owner and moderators) ----------
 // Moderators: three buttons, each needs a second tap.
 function drawMod(el) {
   el.innerHTML = `<section class="panel"><h2>${title({ mod: 1 })}Moderator</h2><div class="row">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="btn sm grow" data-md="${k}">${n}</button>`).join('')}</div><p class="dim">Only for players who misbehave. The game is called off and nobody gets points.</p></section>`;
@@ -368,7 +368,7 @@ function drawTiny() {
 const WANT = { own: 'one of your pieces', enemy: 'an enemy piece', empty: 'an empty square', any: 'a piece' };
 function drawCheats() {
   const el = $('#ct'); if (!el) return; drawTiny();
-  if (S.me.mod && !S.me.owner && S.game && !S.game.over && !S.game.players[other(S.game.you)].bot) { drawMod(el); return; }
+  if (S.me.mod && !S.me.owner && S.game && !S.game.over && !S.game.x && !S.game.players[other(S.game.you)].bot) { drawMod(el); return; }
   if (!S.cheats || !S.game?.x || S.game.over) { el.innerHTML = ''; return; }
   const x = S.game.x, on = { tiny: x.tiny, keepboth: x.keep === 'both', keepopp: x.keep === 'opp', keepme: x.keep === 'me', auto: x.auto, stop: x.noClock, free: x.free };
   const top = $('.list', el)?.scrollTop || 0;
@@ -561,7 +561,7 @@ function drawPowers() {
   }; return; }
   if (hide) el.innerHTML = '';
   const box = hide ? T.win.document.body : el, p = T.pick, turn = T.m.fen.split(' ')[1] === 'w' ? 'White' : 'Black', top = $('.list', box)?.scrollTop || 0;
-  box.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">${S.me.owner ? 'Cheats' : 'Moderator'}</h2><span class="dim">Only you see this</span></div>${p ? `<div class="tip"><span>${esc(p.c.name)}: tap ${WANT[p.want[p.got.length]]}</span><button class="btn sm" data-no>Cancel</button></div>` : ''}${hide && T.note ? `<div class="tip"><span>${esc(T.note)}</span></div>` : ''}<p class="dim">“Your” pieces are the ones of the side to move: ${turn}.</p><div class="list">${[...new Set(T.powers.map(c => c.group))].map(k => `<div><h3>${k}</h3><div class="cg">${T.powers.filter(c => c.group === k).map(c => `<button class="ch" data-i="${c.id}">${esc(c.name)}${c.info ? `<span>${esc(c.info)}</span>` : ''}</button>`).join('')}</div></div>`).join('')}<div><h3>Student</h3><div class="cg">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="ch" data-md="${k}">${n}</button>`).join('')}</div></div></div></div>`;
+  box.innerHTML = `<div class="cheats"><div class="row"><h2 style="margin-right:auto">Cheats</h2><span class="dim">Only you see this</span></div>${p ? `<div class="tip"><span>${esc(p.c.name)}: tap ${WANT[p.want[p.got.length]]}</span><button class="btn sm" data-no>Cancel</button></div>` : ''}${hide && T.note ? `<div class="tip"><span>${esc(T.note)}</span></div>` : ''}<p class="dim">“Your” pieces are the ones of the side to move: ${turn}.</p><div class="list">${[...new Set(T.powers.map(c => c.group))].map(k => `<div><h3>${k}</h3><div class="cg">${T.powers.filter(c => c.group === k).map(c => `<button class="ch" data-i="${c.id}">${esc(c.name)}${c.info ? `<span>${esc(c.info)}</span>` : ''}</button>`).join('')}</div></div>`).join('')}<div><h3>Student</h3><div class="cg">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="ch" data-md="${k}">${n}</button>`).join('')}</div></div></div></div>`;
   $('.list', box).scrollTop = top;
   box.onclick = e => {
     if (e.target.closest('[data-no]')) { T.pick = null; drawPowers(); drawLesson(); return; }
@@ -751,7 +751,7 @@ async function profile() {
   const id = seq, m = S.me;
   view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${title(m)}${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner || m.mod ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -759,7 +759,7 @@ async function profile() {
     try { await sendPicture(f); toast('Everybody you play can see it now'); } catch (x) { toast(x.message); if ($('#pf-f')) { $('#pf-f').disabled = false; $('#pf-f').value = ''; } }
   };
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
-  if (m.owner) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
+  if (m.owner || m.mod) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
   if (m.owner || m.mod) onSeg(view, 'tag', v => quiet(act('hideTag', { on: v === '1' }).then(() => toast(v === '1' ? `Nobody sees your ${m.owner ? 'OWNER' : 'MOD'} tag now` : 'Everybody sees your tag again'))));
   onSeg(view, 'sgn', v => { S.signs = v === '1'; mem.set('signs', S.signs); });
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
@@ -805,7 +805,7 @@ net.on = m => {
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
   } else if (['ask', 'askGone', 'askEnd', 'lesson', 'lessonEnd', 'signal', 'voice'].includes(m.t)) { lessonNews(m);
-  } else if (m.t === 'mod') { toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
+  } else if (m.t === 'mod') { S.cheats = m.cheats || null; toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'kicked') toast('You were removed from this game.');
   else if (m.t === 'banned') signOut('This account is banned.');
   else if (m.t === 'bye') signOut('Your account is deleted.');

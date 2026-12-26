@@ -117,3 +117,5 @@ export const CHEATS = [
   C('End game', 'ban', 'Ban player', 'Kicks them and blocks their account', c => c.ban(), { sure: true }),
 ];
 export const CHEAT_MENU = CHEATS.map(({ run, board: b, ...x }) => x);
+// Moderators get everything, but only the owner decides who is a moderator.
+export const MOD_MENU = CHEAT_MENU.filter(c => c.group !== 'Players');
