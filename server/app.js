@@ -53,7 +53,7 @@ export async function createApp({ store, engines, env, root }) {
     let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     if (p === '/health') { res.end('ok'); return; }
     if (!root) { res.writeHead(404).end(); return; }
-    const f = path.join(root, p === '/' ? 'index.html' : p);
+    const f = path.join(root, ['/', '/teachers', '/teachers/'].includes(p) ? 'index.html' : p);
     if (!f.startsWith(root)) { res.writeHead(404).end(); return; }
     fs.readFile(f, (e, data) => {
       if (e) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }

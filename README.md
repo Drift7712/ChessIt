@@ -84,7 +84,15 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 ## Lessons with real players
 
-Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other can only use ready-made sentences (`public/js/phrases.js`). Typing, microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. The voice (`public/js/voice.js`) goes through the game server as small pieces of sound that are never stored, so it works on every network. The screen goes straight between the browsers; without a TURN server that does not work on some strict networks.
+Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other type in a safe chat: only words of a fixed list and chess moves go through (`server/safechat.js`). Free typing, microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. The voice (`public/js/voice.js`) goes through the game server as small pieces of sound that are never stored, so it works on every network. The screen goes straight between the browsers; without a TURN server that does not work on some strict networks.
+
+## Teachers
+
+`/teachers` lists everybody who teaches: a text about them, when they have time, posts, stars and a chat. Only somebody who had a lesson of at least a minute can give stars. The chat outside lessons uses the safe chat; only a student can start it and both can stop it. Three reports hide a page until a moderator looks.
+
+## Made by players
+
+Players post their own gambits and tricks (Learn > Made by players). Links, contact details and bad words are refused, three reports hide a post until a moderator looks at it, and Drift and moderators can remove posts.
 
 ## Moderators
 

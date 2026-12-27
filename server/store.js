@@ -13,16 +13,17 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, opp TEXT, oppElo INTEGER, kind TEXT, result TEXT, delta INTEGER, at INTEGER);
   CREATE INDEX IF NOT EXISTS games_uid ON games(uid, id);
   CREATE TABLE IF NOT EXISTS pics(id TEXT PRIMARY KEY, uid INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE, mime TEXT, data BLOB);
+  CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, data TEXT);
   CREATE TABLE IF NOT EXISTS learned(uid INTEGER REFERENCES users(id) ON DELETE CASCADE, lesson TEXT, PRIMARY KEY(uid, lesson));
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
   // Columns added later; older files do not have them yet.
-  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'moved INTEGER DEFAULT 0'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
+  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'moved INTEGER DEFAULT 0'], ['users', 'teach TEXT'], ['users', 'stars TEXT'], ['users', 'taught TEXT'], ['users', 'chats TEXT'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name=?`).get(c.split(' ')[0])) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
   }
   const cache = {};
   const q = s => cache[s] ||= db.prepare(s);
-  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag', 'moved'];
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag', 'moved', 'teach', 'stars', 'taught', 'chats'];
   return {
     user: id => q('SELECT * FROM users WHERE id=?').get(id),
     userByName: n => q('SELECT * FROM users WHERE name=?').get(n),
@@ -46,6 +47,11 @@ export function openStore(file) {
     delBoard: (uid, id) => q('DELETE FROM boards WHERE uid=? AND id=?').run(uid, id),
     addGame: (uid, g) => q('INSERT INTO games(uid,opp,oppElo,kind,result,delta,at,line) VALUES(?,?,?,?,?,?,?,?)').run(uid, g.opp, g.oppElo, g.kind, g.result, g.delta, g.at || Date.now(), g.line),
     games: uid => q('SELECT opp,oppElo,kind,result,delta,at,line FROM games WHERE uid=? ORDER BY id DESC LIMIT 15').all(uid),
+    // Gambits and tricks of players: { id, name, idea, kind, side, line, at, flags }.
+    teachers: () => q('SELECT * FROM users WHERE coach IS NOT NULL AND banned=0').all(),
+    posts: () => q('SELECT uid,data FROM posts').all().map(r => ({ ...JSON.parse(r.data), uid: r.uid })),
+    savePost(uid, p) { q('INSERT INTO posts VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(p.id, uid, JSON.stringify(p)); },
+    delPost: (uid, id) => q('DELETE FROM posts WHERE id=? AND uid=?').run(id, uid),
     learned: uid => q('SELECT lesson FROM learned WHERE uid=?').all(uid).map(r => r.lesson),
     learn: (uid, id) => q('INSERT OR IGNORE INTO learned VALUES(?,?)').run(uid, id),
     tour(id) { q('INSERT OR IGNORE INTO tours(id) VALUES(?)').run(id); return q('SELECT * FROM tours WHERE id=?').get(id); },

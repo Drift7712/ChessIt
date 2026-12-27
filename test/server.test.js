@@ -287,7 +287,8 @@ test('lessons with a real coach', async () => {
   await c.call('lessonDraw', { arrows: ['g1f3'] }); assert.deepEqual(L(s).arrows, ['g1f3']); await assert.rejects(c.call('lessonDraw', { arrows: ['<b>'] }), /arrow/); await assert.rejects(s.call('lessonBack'), /Only the coach/); await c.call('lessonBack'); assert.equal(L(s).moves.length, 1);
   await s.call('lessonSay', { i: 0 }); assert.equal(L(c).said.text, 'Hello!'); await assert.rejects(s.call('lessonSay', { i: 'my number' }), /Unknown/);
   await assert.rejects(s.call('signal', { data: 1 }), /with a code/); await assert.rejects(s.call('bot', { id: 1 }), /End your lesson/); await assert.rejects(o.call('lessonMove', { m: 'e2e4' }), /over/);
-  await assert.rejects(c.call('lessonText', { text: 'hi' }), /with a code/);
+  await c.call('lessonText', { text: "Look at the knight, it's attacked! Play Nxf7+ or O-O :)".replace(' :)', '') }); assert.match(L(s).said.text, /Nxf7/); await s.call('lessonText', { text: 'Ik snap het niet, waarom Qh5?' });
+  for (const bad of ['call me at 0471 12 34 56', 'what is your snapchat', 'where do you live', 'how old are you', 'my.site.com', 'w h a t s a p p', '4 7 1 2 3 4', 'four seven one two three', 'my name is Tom', 'send a photo', 'come to my house']) { await assert.rejects(s.call('lessonText', { text: bad }), /Not sent/, bad); }
   await s.call('lessonEnd'); assert.ok(c.got.some(m => m.t === 'lessonEnd'));
   const { code } = await c.call('lessonHost'); await o.call('lessonJoin', { code: code.toLowerCase() }); assert.equal(L(o).friends, true); await assert.rejects(o.call('voice', { a: 'AAAA' }), /Unknown/); await o.call('lessonMic', { on: true }); assert.equal(L(c).mic.student, true); await o.call('voice', { a: 'AAAA' }); assert.equal(c.got.findLast(m => m.t === 'voice').a, 'AAAA'); assert.ok(!s.got.some(m => m.t === 'voice')); await assert.rejects(o.call('voice', { a: 'A'.repeat(5000) }), /Unknown/);
   await o.call('signal', { data: { hi: 1 } }); assert.deepEqual(c.got.findLast(m => m.t === 'signal').data, { hi: 1 }); assert.ok(!s.got.some(m => m.t === 'signal'));
@@ -335,6 +336,31 @@ test('moderators have the cheat menu in games', async () => {
   await d.call('makeMod', { name: 'Nino' }); await w.match(m, n); assert.equal(m.g().x, undefined); assert.equal(n.g().x, undefined); await m.call('resign', { game: m.g().id });
   const old = elo('Mia'); await w.match(m, b); await m.cheat('ban'); assert.equal(elo('Mia'), old); assert.equal((await d.call('profile')).banned[0].by, 'Mia');
   const l = await w.conn().call('login', { name: 'Mia', pass: 'password1' }); assert.equal(l.cheats.length, menu.length);
+});
+
+test('gambits made by players', async () => {
+  const w = setup(), d = await w.user('Drift'), a = await w.user('Ann'), b = await w.user('Bob'), m = await w.user('Mia'), x = { name: 'Rocket Gambit', idea: 'Give the f pawn and attack the king.', kind: 'Gambit', side: 'w', line: ['e2e4', 'e7e5', 'f2f4', 'e5f4'] };
+  for (const [bad, why] of [[{ name: 'x' }, /name/], [{ name: '<b>hi</b>' }, /name/], [{ idea: 'short' }, /idea/], [{ line: ['e2e4'] }, /3 moves/], [{ line: ['e2e4', 'e2e4', 'a1a1'] }, /not possible/], [{ kind: 'Virus' }, /Unknown/], [{ idea: 'Add me on discord please' }, /links/], [{ idea: 'Go to www.example.com now' }, /links/], [{ idea: 'Call 0471 123456 for more' }, /numbers/], [{ name: 'Sh1t Gambit' }, /friendly/]]) await assert.rejects(a.call('addPost', { ...x, ...bad }), why);
+  const { id } = await a.call('addPost', x); let l = (await b.call('posts')).list; assert.equal(l[0].by.name, 'Ann'); assert.deepEqual(l[0].line, x.line); assert.equal(l[0].mine, false); assert.equal(l[0].flags, undefined);
+  await assert.rejects(b.call('delPost', { id }), /cannot/); await b.call('flagPost', { id }); await b.call('flagPost', { id }); assert.equal((await d.call('posts')).list[0].flags, 1);
+  for (const n of ['Cas', 'Dee']) await (await w.user(n)).call('flagPost', { id }); assert.equal((await b.call('posts')).list.length, 0); assert.equal((await a.call('posts')).list.length, 1); assert.equal((await d.call('posts')).list[0].flags, 3);
+  await d.call('flagPost', { id }); assert.equal((await b.call('posts')).list.length, 1); await d.call('makeMod', { name: 'Mia' }); await m.call('delPost', { id }); assert.equal((await a.call('posts')).list.length, 0);
+  const own = (await d.call('addPost', x)).id; await assert.rejects(m.call('delPost', { id: own }), /cannot/); for (let i = 0; i < 8; i++) await a.call('addPost', x); await assert.rejects(a.call('addPost', x), /today/);
+});
+
+test('teacher pages, stars and chats', async () => {
+  const w = setup(), d = await w.user('Drift'), t = await w.user('Tess'), s = await w.user('Sam'), o = await w.user('Otto'), T = { name: 'Tess' };
+  for (const bio of ['mail me tess@example.com', 'x'.repeat(301)]) await assert.rejects(t.call('coachMe', { on: true, topics: ['Tactics'], bio }), /links|letters/);
+  await t.call('coachMe', { on: true, topics: ['Tactics'], bio: 'I explain slowly.', days: ['Mon', 'Sun', 'Never'], parts: ['Evening'] }); await t.call('teacherPost', { text: 'This week: forks!' }); await assert.rejects(s.call('teacherPost', { text: 'hello' }), /coach first/);
+  let p = await s.call('teacher', T); assert.deepEqual([p.bio, p.days, p.parts, p.news[0].text, p.stars, p.canRate, p.online], ['I explain slowly.', ['Mon', 'Sun'], ['Evening'], 'This week: forks!', null, false, true]); assert.equal(p.chats, undefined); assert.equal(p.email, undefined);
+  await assert.rejects(s.call('rateTeacher', { ...T, stars: 5 }), /lesson with this teacher/); await assert.rejects(t.call('rateTeacher', { ...T, stars: 5 }), /lesson/);
+  const lesson = async ms => { await s.call('askCoach', T); await t.call('answerAsk', { name: 'Sam', yes: true }); await t.call('lessonMove', { m: 'e2e4' }); w.t += ms; await s.call('lessonEnd'); };
+  await lesson(5000); assert.equal((await s.call('teacher', T)).canRate, false); await lesson(90e3); await s.call('rateTeacher', { ...T, stars: 4 }); await s.call('rateTeacher', { ...T, stars: 5 }); await assert.rejects(s.call('rateTeacher', { ...T, stars: 50 }), /1 to 5/); p = await s.call('teacher', T); assert.deepEqual([p.stars, p.votes, p.given], [5, 1, 5]);
+  await assert.rejects(t.call('chatSay', { name: 'Otto', text: 'hello' }), /Only a student/); await assert.rejects(s.call('chatSay', { name: 'Otto', text: 'hello' }), /only chat with teachers/); await s.call('chatSay', { ...T, text: 'Hello, can you teach me the fork?' }); assert.equal(t.got.findLast(m => m.t === 'dm').from, 'Sam'); await assert.rejects(s.call('chatSay', { ...T, text: 'what is your address' }), /Not sent/);
+  assert.equal((await t.call('coaches')).chats[0].fresh, true); assert.equal((await t.call('chat', { name: 'Sam' })).log[0].mine, false); assert.equal((await t.call('coaches')).chats[0].fresh, false); await t.call('chatSay', { name: 'Sam', text: 'Yes, tomorrow is not possible, but now is good' }).catch(e => assert.match(e.message, /tomorrow/)); await t.call('chatSay', { name: 'Sam', text: 'Yes, now is good' }); assert.equal((await s.call('chat', T)).log.length, 2); assert.equal((await o.call('chat', T)).log.length, 0); assert.equal((await o.call('coaches')).chats.length, 0);
+  await s.call('chatStop', T); await assert.rejects(t.call('chatSay', { name: 'Sam', text: 'hello' }), /stopped/);
+  for (const n of ['Ace', 'Bea', 'Cid']) await (await w.user(n)).call('flagTeacher', T); assert.equal((await s.call('coaches')).list.length, 0); assert.equal((await d.call('coaches')).list.length, 1); await d.call('flagTeacher', T); assert.equal((await s.call('coaches')).list.length, 1);
+  await assert.rejects(s.call('clearTeacher', T), /cannot/); await d.call('clearTeacher', T); assert.equal((await s.call('coaches')).list.length, 0);
 });
 
 test('Drift: kick and ban', async () => {

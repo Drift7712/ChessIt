@@ -43,7 +43,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
   const touch = (kind, id) => { dirty.set(kind + id, [kind, id, 0]); timer ||= setTimeout(flush, delay); };
   const edit = id => { touch('user', id); return users.get(id); };
   const tour = id => { if (!tours.has(id)) { tours.set(id, { id, done: 0, winner: null, players: {} }); touch('tour', id); } return tours.get(id); };
-  const pub = u => { if (!u) return undefined; const { boards, games, learned, ...x } = u; return { ...x }; };
+  const pub = u => { if (!u) return undefined; const { boards, games, learned, posts, ...x } = u; return { ...x }; };
 
   return {
     // While a new version starts, the old one may still be saving. So read an
@@ -82,6 +82,10 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     delBoard(uid, id) { const u = edit(uid); u.boards = u.boards.filter(b => b.id !== id); },
     addGame(uid, g) { const u = edit(uid); u.games = [{ opp: g.opp, oppElo: g.oppElo, kind: g.kind, result: g.result, delta: g.delta, at: g.at || Date.now(), line: g.line }, ...u.games].slice(0, 15); },
     games: uid => users.get(uid).games,
+    teachers: () => [...users.values()].filter(u => u.coach && !u.banned).map(pub),
+    posts: () => [...users.values()].flatMap(u => (u.posts || []).map(p => ({ ...p, uid: u.id }))),
+    savePost(uid, p) { const u = edit(uid), { uid: _, ...x } = p; u.posts = [...(u.posts || []).filter(o => o.id !== p.id), x]; },
+    delPost(uid, id) { const u = edit(uid); u.posts = (u.posts || []).filter(o => o.id !== id); },
     learned: uid => users.get(uid).learned,
     learn(uid, id) { const u = users.get(uid); if (!u.learned.includes(id)) edit(uid).learned.push(id); },
     tour,

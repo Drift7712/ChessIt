@@ -9,6 +9,11 @@
   region = "fra" # Frankfurt, close to Belgium
   size = "small"
 
+[[redirects]] # a page of its own for the teachers
+  from = "/teachers"
+  to = "/index.html"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]

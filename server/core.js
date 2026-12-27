@@ -5,7 +5,8 @@ import { BOTS } from '../public/js/bots.js';
 import { coachById } from '../public/js/coaches.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain, pieceOn } from '../public/js/explain.js';
-import { PHRASES, TOPICS } from '../public/js/phrases.js';
+import { PHRASES, TOPICS, DAYS, PARTS } from '../public/js/phrases.js';
+import { unsafe, rudeOrPrivate } from './safechat.js';
 import { PUZZLES } from './puzzles.js';
 import { CHEATS, CHEAT_MENU, MOD_MENU } from './cheats.js';
 
@@ -375,10 +376,28 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   }
   function startLesson(coach, student, friends) {
     for (const id of [coach, student]) { queue.delete(id); dropRooms(id); asks.delete(id); for (const [k, v] of tables) if (v === id) tables.delete(k); }
-    const l = { id: nextId++, coach, student, friends, pos: new Position(START), start: START, last: null, moves: [], hist: [], may: false, arrows: { coach: [], student: [] }, said: null, chat: [], mic: { coach: false, student: false } };
+    const l = { id: nextId++, coach, student, friends, pos: new Position(START), start: START, last: null, moves: [], hist: [], may: false, arrows: { coach: [], student: [] }, said: null, chat: [], mic: { coach: false, student: false }, at: now() };
     lessons.set(coach, l); lessons.set(student, l); showLesson(l);
   }
-  function endLesson(l, why) { for (const id of [l.coach, l.student]) if (lessons.get(id) === l) { lessons.delete(id); push(id, { t: 'lessonEnd', why }); } }
+  // The page of a teacher is kept with the account: teach = { bio, days, parts, news,
+  // flags }, stars = { student: 1-5 }, taught = [students], chats = { student: [...] }.
+  const obj = (u, k, d = {}) => { try { return u?.[k] ? JSON.parse(u[k]) : d; } catch { return d; } };
+  const put = (id, k, v) => store.setUser(id, { [k]: JSON.stringify(v) });
+  const starsOf = u => { const v = Object.values(obj(u, 'stars')); return { stars: v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null, votes: v.length }; };
+  const pageOf = x => { const t = obj(x, 'teach'); return { ...card(x), topics: x.coach.split(','), bio: t.bio || '', days: t.days || [], parts: t.parts || [], ...starsOf(x), online: online(x.id), busy: inGame.has(x.id) || lessons.has(x.id) }; };
+  const hidden = x => (obj(x, 'teach').flags || []).length > 2;
+  const teacher = name => { const x = store.userByName(String(name || '')); need(x?.coach && !x.banned, 'This teacher has stopped.'); return x; };
+  const words = (v, min, max, what) => { const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; need(t.length >= min && t.length <= max, `${what} needs ${min} to ${max} letters.`); const why = t && rudeOrPrivate(t); need(!why, why); return t; };
+  // A chat belongs to a teacher and a student; only the student can start it.
+  function chatOf(u, name) {
+    const x = store.userByName(String(name || '')); need(x && x.id !== u.id && !x.banned, 'This player is not here any more.');
+    const mine = obj(u, 'chats'); if (u.coach && mine[x.id]) return { t: u, s: x, all: mine, other: x };
+    need(x.coach, u.coach ? 'Only a student can start a chat with a teacher.' : 'You can only chat with teachers.'); return { t: x, s: u, all: obj(x, 'chats'), other: x };
+  }
+  function endLesson(l, why) {
+    if (lessons.get(l.coach) === l && now() - l.at > 60e3 && l.moves.length + l.hist.length) { const c = store.user(l.coach); if (c) put(l.coach, 'taught', [...new Set([...obj(c, 'taught', []), l.student])].slice(-500)); } // may give stars now
+    for (const id of [l.coach, l.student]) if (lessons.get(id) === l) { lessons.delete(id); push(id, { t: 'lessonEnd', why }); }
+  }
   const lessonOf = u => { const l = lessons.get(u.id); need(l, 'This lesson is over.'); return l; };
   const teach = u => { const l = lessonOf(u); need(l.coach === u.id, 'Only the coach can do that.'); return l; };
   const speak = (l, u, text) => { l.said = { by: u.name, text, n: nextId++ }; l.chat = [...l.chat, { by: u.name, text }].slice(-40); showLesson(l); };
@@ -639,14 +658,46 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       helped.add(u.id + d); return { m };
     },
     // Somebody offers to coach. Only fixed topics, no free text.
-    coachMe(u, { on, topics }) {
+    coachMe(u, { on, topics, bio, days, parts }) {
       const t = Array.isArray(topics) ? TOPICS.filter(x => topics.includes(x)) : []; need(!on || t.length, 'Pick at least one thing you can teach.');
+      if (on) { const old = obj(u, 'teach'), pick = (v, l) => (Array.isArray(v) ? l.filter(x => v.includes(x)) : null); put(u.id, 'teach', { ...old, bio: bio === undefined ? old.bio || '' : words(bio, 0, 300, 'The text about you'), days: pick(days, DAYS) || old.days || [], parts: pick(parts, PARTS) || old.parts || [] }); }
       store.setUser(u.id, { coach: on ? t.join(',') : null }); return { coach: on ? t : null };
     },
     coaches(u) {
-      const list = [...conns.keys()].filter(id => id !== u.id).map(id => store.user(id)).filter(x => x?.coach && !x.banned).sort((a, b) => b.elo - a.elo).slice(0, 40);
-      return { mine: u.coach ? u.coach.split(',') : null, asked: asks.has(u.id) ? store.user(asks.get(u.id).coach)?.name : null, list: list.map(x => ({ ...card(x), topics: x.coach.split(','), busy: inGame.has(x.id) || lessons.has(x.id) })) };
+      const list = store.teachers().filter(x => x.id !== u.id && (!hidden(x) || staff(u))).map(pageOf).sort((a, b) => b.online - a.online || (b.stars || 0) - (a.stars || 0) || b.elo - a.elo).slice(0, 100);
+      const chats = [...Object.entries(obj(u, 'chats')).map(([id, c]) => ({ x: store.user(+id), c })), ...store.teachers().filter(x => x.id !== u.id).map(x => ({ x, c: obj(x, 'chats')[u.id] }))].filter(({ x, c }) => x && !x.banned && c?.log.length)
+        .map(({ x, c }) => ({ ...card(x), online: online(x.id), last: c.log.at(-1).text, at: c.log.at(-1).at, fresh: c.log.at(-1).by !== u.id && c.log.at(-1).at > ((c.seen || {})[u.id] || 0) })).sort((a, b) => b.at - a.at);
+      return { mine: u.coach ? u.coach.split(',') : null, asked: asks.has(u.id) ? store.user(asks.get(u.id).coach)?.name : null, page: { ...obj(u, 'teach'), flags: undefined, ...starsOf(u) }, chats, list };
     },
+    teacher(u, { name }) {
+      const x = teacher(name), t = obj(x, 'teach'); need(!hidden(x) || staff(u) || x.id === u.id, 'This page is being checked.');
+      return { ...pageOf(x), news: t.news || [], me: x.id === u.id, given: obj(x, 'stars')[u.id] || 0, canRate: obj(x, 'taught', []).includes(u.id), flags: staff(u) ? (t.flags || []).length : undefined, flagged: (t.flags || []).includes(u.id) };
+    },
+    teacherPost(u, { text }) { // what a teacher does: short news on the own page
+      need(u.coach, 'Become a coach first.'); const t = obj(u, 'teach'), n = words(text, 3, 240, 'A post'); need((t.news || []).filter(x => now() - x.at < 864e5).length < 10, 'That is enough for today.');
+      put(u.id, 'teach', { ...t, news: [{ id: nextId++, at: now(), text: n }, ...(t.news || [])].slice(0, 20) }); return {};
+    },
+    teacherUnpost(u, { name, at }) { const x = teacher(name), t = obj(x, 'teach'); need(x.id === u.id || (staff(u) && (u.owner || !staff(x))), 'You cannot remove this.'); put(x.id, 'teach', { ...t, news: (t.news || []).filter(n => n.at !== at) }); return {}; },
+    rateTeacher(u, { name, stars }) {
+      const x = teacher(name); need(x.id !== u.id && obj(x, 'taught', []).includes(u.id), 'Take a lesson with this teacher first.'); need([1, 2, 3, 4, 5].includes(stars), 'Give 1 to 5 stars.');
+      put(x.id, 'stars', { ...obj(x, 'stars'), [u.id]: stars }); return starsOf(store.user(x.id));
+    },
+    flagTeacher(u, { name }) { const x = teacher(name), t = obj(x, 'teach'); need(x.id !== u.id, 'That is you.'); put(x.id, 'teach', { ...t, flags: staff(u) ? [] : [...new Set([...(t.flags || []), u.id])] }); return {}; },
+    clearTeacher(u, { name }) { const x = teacher(name); need(staff(u) && (u.owner || !staff(x)), 'You cannot remove this one.'); store.setUser(x.id, { coach: null, teach: null }); return {}; },
+    chat(u, { name }) {
+      const { t, s, all, other } = chatOf(u, name), c = all[s.id] || { log: [] }; if (c.log.length) { c.seen = { ...c.seen, [u.id]: now() }; put(t.id, 'chats', { ...all, [s.id]: c }); }
+      return { with: { ...card(other), online: online(other.id) }, closed: !!c.closed, log: c.log.map(m => ({ mine: m.by === u.id, text: m.text, at: m.at })) };
+    },
+    // The same safe chat as in a lesson, because these two do not have to know each other.
+    chatSay(u, { name, text }) {
+      const { t, s, all, other } = chatOf(u, name), m = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : ''; need(m, 'Type something first.');
+      const bad = unsafe(m); need(!bad.length, `Not sent. Try it without: ${bad.slice(0, 4).join(', ').slice(0, 60)}`);
+      const c = all[s.id] || { log: [] }; need(!c.closed, 'This chat was stopped.'); need(c.log.filter(x => x.by === u.id && now() - x.at < 60e3).length < 12, 'Not so fast. Wait a moment.');
+      c.log = [...c.log, { by: u.id, text: m, at: now() }].slice(-60); c.seen = { ...c.seen, [u.id]: now() };
+      const keep = Object.entries({ ...all, [s.id]: c }).sort((a, b) => b[1].log.at(-1).at - a[1].log.at(-1).at).slice(0, 60); put(t.id, 'chats', Object.fromEntries(keep));
+      push(other.id, { t: 'dm', from: u.name }); return {};
+    },
+    chatStop(u, { name }) { const { t, s, all } = chatOf(u, name); need(all[s.id], 'There is no chat yet.'); put(t.id, 'chats', { ...all, [s.id]: { ...all[s.id], closed: u.id } }); return {}; },
     askCoach(u, { name }) {
       free(u); const c = store.userByName(String(name || '')); need(c?.coach && !c.banned && online(c.id) && c.id !== u.id, 'This coach is not online any more.');
       need(!inGame.has(c.id) && !lessons.has(c.id), 'This coach is busy. Try again later.'); need(!asks.has(u.id), 'You already asked a coach. Wait for the answer.');
@@ -699,16 +750,41 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       l.arrows[l.coach === u.id ? 'coach' : 'student'] = arrows; showLesson(l); return {};
     },
     lessonSay(u, { i }) { const l = lessonOf(u); need(PHRASES[i], 'Unknown request.'); speak(l, u, PHRASES[i]); return {}; },
-    // Typing your own words, like the microphone, only with somebody you know.
+    // Free typing with somebody you know. With somebody you do not know every word
+    // must be on the safe list (safechat.js).
     lessonText(u, { text }) {
-      const l = lessonOf(u); need(l.friends, 'Typing only works in a lesson with a code.');
-      const t = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : ''; need(t, 'Type something first.'); speak(l, u, t); return {};
+      const l = lessonOf(u), t = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 300) : ''; need(t, 'Type something first.');
+      if (!l.friends) { const bad = unsafe(t); need(!bad.length, `Not sent. Try it without: ${bad.slice(0, 4).join(', ').slice(0, 60)}`); }
+      speak(l, u, t); return {};
     },
     lessonEnd(u) { endLesson(lessonOf(u), `${u.name} ended the lesson.`); return {}; },
     lessonMic(u, { on }) { const l = lessonOf(u); need(l.friends, 'The microphone only works in a lesson with a code.'); l.mic[l.coach === u.id ? 'coach' : 'student'] = !!on; showLesson(l); return {}; },
     // A tenth of a second of sound for the other person. It is passed on, never kept.
     voice(u, { a }) { const l = lessonOf(u); need(l.friends && l.mic[l.coach === u.id ? 'coach' : 'student'] && typeof a === 'string' && a.length < 1600, 'Unknown request.'); push(l.coach === u.id ? l.student : l.coach, { t: 'voice', a }); return {}; },
     signal(u, { data }) { const l = lessonOf(u); need(l.friends, 'Microphone and screen only work in a lesson with a code.'); push(l.coach === u.id ? l.student : l.coach, { t: 'signal', data }); return {}; },
+    // Gambits and tricks made by players. Three reports hide one until a moderator looks.
+    posts(u) {
+      return { list: store.posts().map(p => ({ p, a: store.user(p.uid) })).filter(({ p, a }) => a && !a.banned && ((p.flags || []).length < 3 || p.uid === u.id || staff(u))).sort((x, y) => y.p.at - x.p.at).slice(0, 300)
+        .map(({ p, a }) => ({ id: p.id, name: p.name, idea: p.idea, kind: p.kind, side: p.side, line: p.line.split(' '), by: card(a), mine: p.uid === u.id, flags: staff(u) ? (p.flags || []).length : undefined, flagged: (p.flags || []).includes(u.id) })) };
+    },
+    addPost(u, { name, idea, kind, side, line }) {
+      const str = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''), n = str(name), i = str(idea);
+      need(/^[\p{L}\p{N} '’!?&+-]{3,40}$/u.test(n), 'Give it a name of 3 to 40 letters.'); need(i.length >= 10 && i.length <= 240, 'Tell the idea in 10 to 240 letters.');
+      for (const t of [n, i]) { const why = rudeOrPrivate(t); need(!why, why); }
+      need(['Gambit', 'Attack', 'Defence', 'Trick'].includes(kind) && ['w', 'b'].includes(side), 'Unknown request.');
+      need(Array.isArray(line) && line.length >= 3 && line.length <= 60, 'Play at least 3 moves on the board first.');
+      const p = new Position(START); for (const m of line) { const k = p.legal().find(x => uci(x) === m); need(k !== undefined, 'One of the moves is not possible.'); p.make(k); }
+      const mine = store.posts().filter(x => x.uid === u.id); need(mine.length < 30, 'You have 30 already. Remove an old one first.'); need(mine.filter(x => now() - x.at < 864e5).length < 8, 'That is enough for today. Post more tomorrow.');
+      const id = 'p' + token().replace(/[^A-Za-z0-9]/g, '').slice(0, 12); store.savePost(u.id, { id, name: n, idea: i, kind, side, line: line.join(' '), at: now(), flags: [] }); return { id };
+    },
+    delPost(u, { id }) {
+      const p = store.posts().find(x => x.id === id), a = p && store.user(p.uid); need(p, 'This one is gone already.'); need(p.uid === u.id || (staff(u) && (u.owner || !staff(a))), 'You cannot remove this one.');
+      store.delPost(p.uid, id); return {};
+    },
+    flagPost(u, { id }) { // a normal player reports it, a moderator says it is fine
+      const p = store.posts().find(x => x.id === id); need(p && p.uid !== u.id, 'This one is gone already.');
+      store.savePost(p.uid, { ...p, flags: staff(u) ? [] : [...new Set([...(p.flags || []), u.id])] }); return {};
+    },
     lessons: u => ({ learned: store.learned(u.id) }),
     learned(u, { id }) { need(LESSONS.has(id), 'Unknown lesson.'); store.learn(u.id, id); return {}; },
     queue(u, { time }) { free(u); need(TIMES[time], 'Pick a time.'); dropRooms(u.id); queue.set(u.id, { time, since: now() }); return {}; },

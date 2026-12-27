@@ -85,6 +85,10 @@ dialog::backdrop{background:#050a07b8}
 .tip{background:var(--gold);color:#201802;border-radius:8px;padding:10px 14px;font-weight:700;display:flex;gap:10px;align-items:center;justify-content:space-between}.tip .btn{color:var(--ink)}
 
 /* learn */
+#c-h .less.less{grid-template-columns:1fr;margin-top:0}
+.stars i,.stars button{font-style:normal;color:var(--line)}.stars .on{color:var(--gold)}.stars small{color:var(--dim)}.rate button{font-size:38px;line-height:1;padding:4px 6px}.rate button:hover{color:var(--gold)}p.on,span.on{color:var(--acc);font-weight:700}.chips [aria-pressed=true]{outline:2px solid var(--acc);outline-offset:-2px;color:var(--acc)}.chat.big{max-height:52vh;min-height:180px;align-content:start}.chat.big p{font-size:16px}
+textarea{width:100%;padding:12px 14px;background:var(--nav);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;resize:vertical}
+.post{grid-template-columns:52px 1fr;align-items:start}.post .face{width:52px;height:52px;font-size:22px}.post .row{grid-column:1/-1}.post p{font-size:15px;overflow-wrap:anywhere}.says .face{width:60px;height:60px;font-size:25px}
 .lev{display:grid;grid-template-columns:auto 1fr auto;gap:7px 12px;align-items:center;font-size:14px;font-weight:700}.lev i{height:10px;border-radius:5px;background:var(--nav);overflow:hidden}.lev b{display:block;height:100%;width:0;background:var(--acc);transition:width .09s}.lev small{color:var(--dim);min-width:22px}
 .chat{max-height:170px;overflow:auto;display:grid;gap:6px;overscroll-behavior:contain}.chat p{background:var(--nav);border-radius:8px;padding:7px 11px;font-size:15px;line-height:1.35;overflow-wrap:anywhere;justify-self:start;max-width:92%}.chat .mine{background:var(--s2);justify-self:end}.chat b{color:var(--acc)}
 .hire{grid-template-columns:52px 1fr auto;align-items:center;padding:12px 14px}.hire .face{width:52px;height:52px;font-size:22px}.hire p{font-size:14px}.hire .btn.go{min-height:44px;font-size:15px}.chosen .face{width:60px;height:60px;font-size:25px}.say2{gap:7px}.say2 .btn{min-height:40px;padding:4px 12px;font-size:14px}#t-v video{width:100%;border-radius:6px;background:#000;display:block}
