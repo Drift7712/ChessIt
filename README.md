@@ -56,6 +56,10 @@ Empty `public/js/config.js` again before you deploy the website, or keep the ful
 
 On Netlify, players must confirm an email address before they can play. Netlify Identity sends the email. Switch it on once: Netlify dashboard > the project > Identity > Enable Identity, and leave "autoconfirm" off. The server notices this within a minute. While Identity is off, or on your own computer, no email is asked.
 
+## Moving from another ChessIt site
+
+Set `OLD_SITE` to the address of the old site. Players then log in with their old name and password, and their account is copied from there (`server/move.js`). Names of the old site cannot be taken by others while the old site is online.
+
 ## Closing online play
 
 To show "Coming soon" at online games, private matches and tournaments, change `window.CHESSIT_ONLINE` to `false` in `public/js/config.js`.

@@ -17,12 +17,12 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
   // Columns added later; older files do not have them yet.
-  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
+  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'moved INTEGER DEFAULT 0'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name=?`).get(c.split(' ')[0])) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
   }
   const cache = {};
   const q = s => cache[s] ||= db.prepare(s);
-  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag'];
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag', 'moved'];
   return {
     user: id => q('SELECT * FROM users WHERE id=?').get(id),
     userByName: n => q('SELECT * FROM users WHERE name=?').get(n),
@@ -44,7 +44,7 @@ export function openStore(file) {
     boards: uid => q('SELECT id,name,fen FROM boards WHERE uid=? ORDER BY id DESC').all(uid),
     addBoard: (uid, name, fen) => q('INSERT INTO boards(uid,name,fen) VALUES(?,?,?)').run(uid, name, fen),
     delBoard: (uid, id) => q('DELETE FROM boards WHERE uid=? AND id=?').run(uid, id),
-    addGame: (uid, g) => q('INSERT INTO games(uid,opp,oppElo,kind,result,delta,at,line) VALUES(?,?,?,?,?,?,?,?)').run(uid, g.opp, g.oppElo, g.kind, g.result, g.delta, Date.now(), g.line),
+    addGame: (uid, g) => q('INSERT INTO games(uid,opp,oppElo,kind,result,delta,at,line) VALUES(?,?,?,?,?,?,?,?)').run(uid, g.opp, g.oppElo, g.kind, g.result, g.delta, g.at || Date.now(), g.line),
     games: uid => q('SELECT opp,oppElo,kind,result,delta,at,line FROM games WHERE uid=? ORDER BY id DESC LIMIT 15').all(uid),
     learned: uid => q('SELECT lesson FROM learned WHERE uid=?').all(uid).map(r => r.lesson),
     learn: (uid, id) => q('INSERT OR IGNORE INTO learned VALUES(?,?)').run(uid, id),

@@ -146,7 +146,7 @@ async function openLink() {
 }
 function signedIn(r, fresh) {
   if (r.verify) { S.me = null; S.wait = r.verify; mem.set('token', r.token); mem.set('known', true); clear(); S.tab = 'auth'; verifyScreen(fresh); return; }
-  S.wait = null; S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); }
+  S.wait = null; S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); if (r.moved) toast('Welcome back! Your old account is copied.'); }
 function signOut(msg) { mem.set('token', null); T?.talk?.close(); T?.voice?.close(); T = null; Object.assign(S, { me: null, wait: null, pre: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
 
 const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b class="num">${S.me.elo}</b><span>ELO</span></div><div class="stat"><b class="num">${S.me.streak}</b><span>win streak</span></div><div class="stat"><b class="num">${S.me.cups}</b><span>${S.me.cups === 1 ? 'cup' : 'cups'}</span></div></div>`;

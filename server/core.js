@@ -18,7 +18,7 @@ class Oops extends Error {}
 const need = (ok, msg) => { if (!ok) throw new Oops(msg); };
 const side = c => (c > 0 ? 'w' : 'b');
 
-export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now, mail = null }) {
+export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now, mail = null, move = null, checkPicture = () => { throw new Error('no'); } }) {
   const conns = new Map();   // uid -> Set of connections
   const gone = new Map();    // uid -> time the last connection closed
   const games = new Map();   // id -> game
@@ -475,6 +475,20 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     return e;
   }
 
+  // Puts the data of the old site (see move.js) into an account here.
+  async function moveIn(name, pass, own = null) {
+    const o = await move.load(name, pass).catch(e => { throw new Oops(e.message); }); if (!o) return null;
+    const m = o.me, have = store.userByName(m.name); need(own || !have, 'That username is taken here.');
+    const id = own ? own.id : store.addUser(m.name, await hash(pass)), int = v => Math.max(0, Math.round(+v) || 0), d = o.puzzle, day = d && (d.solved ? d.day : new Date(Date.parse(d.day) - 864e5).toISOString().slice(0, 10));
+    const mail1 = m.email && !store.userByEmail(m.email) ? { email: m.email, verified: 1 } : own?.email && own.email === m.email ? { verified: 1 } : {};
+    store.setUser(id, { elo: int(m.elo), peak: int(m.peak), streak: int(m.streak), best: int(m.best), wins: int(m.wins), losses: int(m.losses), draws: int(m.draws), cups: int(m.cups), board: String(m.board).slice(0, 40), pieces: String(m.pieces).slice(0, 40), mod: m.mod && !own ? 1 : 0, hidetag: m.hideTag ? 1 : 0, ...(d?.streak ? { pstreak: d.streak, pday: day } : {}), ...mail1, moved: 1 });
+    for (const x of o.learned) if (LESSONS.has(x)) store.learn(id, x);
+    for (const b of [...o.boards].reverse()) store.addBoard(id, b.name, b.fen);
+    for (const g of [...o.games].reverse()) store.addGame(id, g);
+    if (o.pic) { try { await store.setPic(id, checkPicture(o.pic), o.pic); } catch (e) { console.error('picture:', e.message); } }
+    return store.user(id);
+  }
+
   const open = { // allowed without an account
     async hello() { return { emails: !!await mail?.on() }; },
     async register({ name, pass, email }) {
@@ -484,6 +498,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       const old = store.userByName(name); // a name is free again if nobody confirmed it within a day
       if (old?.email && !old.verified && !old.owner && !(old.wins + old.losses + old.draws) && now() - old.created > 864e5) store.delUser(old.id);
       need(name.toLowerCase() !== OWNER.toLowerCase() && !store.userByName(name), 'That username is taken.');
+      need(!move || !await move.taken(name), 'This name is from the old site. Is it yours? Choose “Log in” and use your old password.');
       const e = await mail?.on() ? await takeEmail(email, 0) : null;
       const h = await hash(pass);
       need(!store.userByName(name), 'That username is taken.');
@@ -496,9 +511,11 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
       const who = name.trim(), byMail = who.includes('@');
       await store.refresh?.(byMail ? { email: who.toLowerCase() } : { name: who });
       const m = byMail ? store.userByEmail(who.toLowerCase()) : null, u = byMail ? (m?.verified ? m : undefined) : store.userByName(who);
-      need(await verify(pass, u?.pass), 'Wrong username or password.');
-      need(!store.user(u.id).banned, 'This account is banned.');
-      return admit(this, store.user(u.id), session(u));
+      const right = await verify(pass, u?.pass);
+      if (!u && move && pass && who) { const n = await moveIn(who, pass); need(n, 'Wrong username or password.'); return { ...await admit(this, n, session(n)), moved: true }; }
+      need(right, 'Wrong username or password.'); need(!store.user(u.id).banned, 'This account is banned.');
+      let moved; if (u.owner && move && !u.moved) moved = !!await moveIn(u.name, pass, u).catch(e => { console.error('move:', e.message); }); // Drift already exists here
+      return { ...await admit(this, store.user(u.id), session(u)), moved };
     },
     async resume({ token: t }) {
       if (typeof t === 'string') await store.refresh?.({ token: t });
