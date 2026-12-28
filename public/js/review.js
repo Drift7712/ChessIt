@@ -9,11 +9,11 @@ export const KINDS = {
   excellent: ['✓', 'Excellent', '#7fb069', 'is an excellent move'], good: ['·', 'Good', '#8fa58a', 'is a good move'], book: ['B', 'Book', '#b3895c', 'is a known opening move'], forced: ['→', 'Forced', '#8b978f', 'was the only move'],
   inaccuracy: ['?!', 'Inaccuracy', '#e2b23c', 'is not the best'], mistake: ['?', 'Mistake', '#e5862b', 'is a mistake'], miss: ['✕', 'Miss', '#e0655c', 'misses a chance'], blunder: ['??', 'Blunder', '#cf3226', 'is a blunder'],
 };
-const VAL = [0, 1, 3, 3, 5, 9, 0, 12, 2, 5];
+const VAL = [0, 1, 3, 3, 5, 9, 0, 12, 2, 5, 15];
 
 // Stockfish needs a board that could come from a real game.
 export function normalArmy(fen) {
-  if (/[agh]/i.test(fen.split(' ')[0])) return false; // special pieces
+  if (/[aghc]/i.test(fen.split(' ')[0])) return false; // special pieces
   const rows = fen.split(' ')[0], n = c => rows.split(c).length - 1;
   return [['P', 'NBRQ'], ['p', 'nbrq']].every(([p, o]) => n(p) + Math.max(0, n(o[0]) - 2) + Math.max(0, n(o[1]) - 2) + Math.max(0, n(o[2]) - 2) + Math.max(0, n(o[3]) - 1) <= 8);
 }

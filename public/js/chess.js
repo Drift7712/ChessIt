@@ -4,10 +4,11 @@
 export const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
 // Special pieces, only on editor boards. Amazon: queen and knight in one. Kangaroo:
 // hops in any queen direction over the first piece and lands right behind it.
-// Rabbit (h, a hare): kangaroo and knight in one.
-export const AMAZON = 7, KANGAROO = 8, RABBIT = 9;
+// Rabbit (h, a hare): kangaroo and knight in one. Camel: an amazon that jumps
+// over everything, so nothing can block it.
+export const AMAZON = 7, KANGAROO = 8, RABBIT = 9, CAMEL = 10;
 export const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const LET = '.pnbrqkagh';
+const LET = '.pnbrqkaghc';
 export const sqName = s => 'abcdefgh'[s & 7] + ((s >> 4) + 1);
 export const sqIndex = n => 'abcdefgh'.indexOf(n[0]) + (n.charCodeAt(1) - 49) * 16;
 export const SQUARES = [];
@@ -21,7 +22,7 @@ const B_D = [17, 15, -17, -15], R_D = [1, -1, 16, -16];
 // Zobrist keys, from a fixed seed so they are the same everywhere.
 let seed = 20240607;
 const rnd32 = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
-const Z = new Int32Array(19 * 128 * 2).map(rnd32), ZC = new Int32Array(32).map(rnd32), ZE = new Int32Array(256).map(rnd32);
+const Z = new Int32Array(21 * 128 * 2).map(rnd32), ZC = new Int32Array(32).map(rnd32), ZE = new Int32Array(256).map(rnd32);
 const ZT = [rnd32(), rnd32()];
 
 export const mFrom = m => m & 127, mTo = m => (m >> 7) & 127, mPromo = m => (m >> 14) & 7, mFlag = m => (m >> 17) & 7;
@@ -66,7 +67,7 @@ export class Position {
     if (this.ep >= 0) { this.h1 ^= ZE[this.ep]; this.h2 ^= ZE[this.ep + 128]; }
     if (this.turn < 0) { this.h1 ^= ZT[0]; this.h2 ^= ZT[1]; }
   }
-  x(p, s) { const i = ((p + 9) * 128 + s) * 2; this.h1 ^= Z[i]; this.h2 ^= Z[i + 1]; }
+  x(p, s) { const i = ((p + 10) * 128 + s) * 2; this.h1 ^= Z[i]; this.h2 ^= Z[i + 1]; }
 
   // ep is recorded only when a pawn of the side to move can really take there.
   epUsable(ep) {
@@ -113,12 +114,13 @@ export class Position {
     }
     return this.fairy && this.attackedBySpecial(s, by);
   }
-  // The same for amazons, kangaroos and rabbits, asked only when there are any.
+  // The same for amazons, kangaroos, rabbits and camels, asked only when there are any.
   attackedBySpecial(s, by) {
     const b = this.b;
     for (let i = 0; i < 8; i++) {
-      let t = s + N_D[i]; if (!(t & 0x88) && (b[t] === 7 * by || b[t] === 9 * by)) return true;
-      const d = K_D[i]; t = s + d; if (t & 0x88) continue;
+      let t = s + N_D[i]; if (!(t & 0x88) && (b[t] === 7 * by || b[t] === 9 * by || b[t] === 10 * by)) return true;
+      const d = K_D[i]; for (t = s + d; !(t & 0x88); t += d) if (b[t] === 10 * by) return true;
+      t = s + d; if (t & 0x88) continue;
       const over = b[t]; // a kangaroo needs a piece right next to the square
       if (over) t += d;
       while (!(t & 0x88) && !b[t]) t += d;
@@ -154,7 +156,8 @@ export class Position {
         const go = t => { if (t & 0x88) return; const q = b[t] * us; if (q ? q < 0 && q !== -6 : !caps) out.push(mk(s, t)); };
         if (p !== 8) for (const d of N_D) go(s + d);
         for (const d of K_D) {
-          let t = s + d; while (!(t & 0x88) && !b[t]) { if (p === 7) go(t); t += d; }
+          let t = s + d; if (p === 10) { for (; !(t & 0x88); t += d) go(t); continue; }
+          while (!(t & 0x88) && !b[t]) { if (p === 7) go(t); t += d; }
           if (!(t & 0x88)) go(p === 7 ? t : t + d);
         }
         continue;
@@ -252,7 +255,7 @@ export class Position {
 export function checkFen(fen) {
   if (typeof fen !== 'string' || fen.length > 120) return 'That board is not valid.';
   const rows = fen.split(' ')[0].split('/');
-  if (rows.length !== 8 || !rows.every(r => /^[pnbrqkaghPNBRQKAGH1-8]+$/.test(r) && [...r].reduce((n, c) => n + (+c || 1), 0) === 8)) return 'That board is not valid.';
+  if (rows.length !== 8 || !rows.every(r => /^[pnbrqkaghcPNBRQKAGHC1-8]+$/.test(r) && [...r].reduce((n, c) => n + (+c || 1), 0) === 8)) return 'That board is not valid.';
   const all = rows.join('');
   if (all.split('K').length !== 2) return 'White needs exactly one king.';
   if (all.split('k').length !== 2) return 'Black needs exactly one king.';

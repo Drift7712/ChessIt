@@ -143,6 +143,7 @@ const SPECIAL = {
   a: SHAPES.classic.q + '<g class="dk" transform="translate(35.5 53) scale(.27)"><path d="M33 78c0-16 15-22 14-32-7 4-14 8-20 6-6-3-7-8-3-13 6-7 9-13 16-18l1-11 9 7c19 2 27 23 24 61z"/></g>',
   g: '<path d="M40 79c-9-4-11-13-7-22 3-8 8-13 9-21l-9 1c-6 0-8-6-4-9l8-6-4-13c6 1 9 5 11 10l3-10c5 4 6 10 4 15 6 5 7 12 7 18 9 6 14 15 13 25 6 3 10 0 12-6l6 2c-2 11-10 17-21 14l-3 2z"/><path class="ln" d="M47 47l-8 7M57 58c-6 4-8 10-6 17"/><circle class="dk" cx="41" cy="27" r="2.6"/>',
   h: '<path d="M37 45C29 31 28 14 35 9c7 3 10 17 10 29h10c0-12 3-26 10-29 7 5 6 22-2 36 10 7 11 24 1 33H36c-10-9-9-26 1-33z"/><path class="ln" d="M37 18c2 7 3 13 3 20M63 18c-2 7-3 13-3 20M50 64v5M50 69l-5 3M50 69l5 3"/><circle class="dk" cx="43" cy="55" r="3"/><circle class="dk" cx="57" cy="55" r="3"/>',
+  c: '<path d="M30 79l1-22c-6 3-8 9-9 15l-4-1c0-10 4-17 11-20 1-9 5-14 9-14 5 0 6 8 9 8s4-8 9-8c5 0 7 7 9 11 3-5 3-12 2-20l-8 1c-5 0-6-6-2-8l9-5 1-6 5 4c8 1 10 7 10 14 0 15-2 26-11 33l1 18h-8l-2-15c-6 2-13 2-19 0l-4 15z"/><path class="ln" d="M36 47c3 4 7 5 11 5s9-1 12-5"/><circle class="dk" cx="70" cy="20" r="2.4"/>',
 };
 const graphemes = s => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].map(x => x.segment);
 const cache = new Map();

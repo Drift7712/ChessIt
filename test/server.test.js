@@ -378,6 +378,7 @@ test('special pieces', async () => {
   const to = (fen, sq) => new Position(fen).legal().map(uci).filter(m => m.startsWith(sq)).map(m => m.slice(2)).sort().join(' ');
   assert.equal(to('4k3/8/8/p7/8/2P5/1P6/G2P3K w - - 0 1', 'a1'), 'a6 e1'); assert.equal(to('4k3/8/8/p7/8/2P5/1P6/H2P3K w - - 0 1', 'a1'), 'a6 b3 c2 e1'); assert.equal(to('4k3/8/8/8/3A4/8/8/7K w - - 0 1', 'd4').split(' ').length, 35);
   assert.equal(new Position('4k3/8/8/8/8/8/4p3/G3P1K1 b - - 0 1').inCheck(), false); assert.equal(new Position('G2pk3/8/8/8/8/8/8/6K1 b - - 0 1').inCheck(), true);
+  assert.equal(to('4k3/8/8/p7/p7/P7/PP6/C3K3 w - - 0 1', 'a1'), 'a4 a5 a6 a7 a8 b1 b3 c1 c2 c3 d1 d4 e5 f1 f6 g1 g7 h1 h8'); assert.equal(new Position('4k3/4p3/4p3/8/8/8/8/4C1K1 b - - 0 1').inCheck(), true); assert.equal(new Position('4k3/4p3/4p3/8/8/8/8/4A1K1 b - - 0 1').inCheck(), false);
   const w = setup(), a = await w.user('Ann'), fen = 'rgbakbhr/pppppppp/8/8/8/8/PPPPPPPP/RHBAKBGR w KQkq - 0 1'; await a.call('bot', { id: 5, fen, color: 'w' }); await a.move('b1c3'); for (let i = 0; i < 100 && a.g().moves.length < 2; i++) await flush(); assert.equal(a.g().moves[0], 'Hc3'); assert.equal(a.g().moves.length, 2); await a.call('resign', { game: a.g().id });
   const g = (await a.call('profile')).games[0], o = await a.call('oldGame', { at: g.at }); assert.equal(o.line[0].fen, fen); await a.call('saveBoard', { name: 'Zoo', fen });
 });

@@ -5,7 +5,7 @@ import { startFx } from './fx.js';
 
 const F = 'abcdefgh';
 const parse = fen => { const m = {}; fen.split(' ')[0].split('/').forEach((row, i) => { let f = 0; for (const c of row) { if (+c) f += +c; else m[F[f++] + (8 - i)] = c; } }); return m; };
-const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king', a: 'amazon', g: 'kangaroo', h: 'rabbit' };
+const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king', a: 'amazon', g: 'kangaroo', h: 'rabbit', c: 'camel' };
 export const pieceName = c => (c === c.toUpperCase() ? 'white ' : 'black ') + NAME[c.toLowerCase()];
 
 export class Board {
@@ -70,7 +70,7 @@ export class Board {
     switch (c.toLowerCase()) {
       case 'p': { const d = w ? 1 : -1; add(x, y + d); if (y === (w ? 2 : 7)) add(x, y + 2 * d); add(x - 1, y + d); add(x + 1, y + d); break; }
       case 'n': N.forEach(([a, b]) => add(x + a, y + b)); break;
-      case 'a': N.forEach(([a, b]) => add(x + a, y + b)); ray([...R, ...B]); break;
+      case 'a': case 'c': N.forEach(([a, b]) => add(x + a, y + b)); ray([...R, ...B]); break;
       case 'g': case 'h': if (c.toLowerCase() === 'h') N.forEach(([a, b]) => add(x + a, y + b)); [...R, ...B].forEach(([a, b]) => { for (let i = 2; add(x + a * i, y + b * i); i++); }); break;
       case 'b': ray(B); break; case 'r': ray(R); break; case 'q': ray([...R, ...B]); break;
       default: [...R, ...B].forEach(([a, b]) => add(x + a, y + b)); if (from === (w ? 'e1' : 'e8')) { add(6, y); add(2, y); }

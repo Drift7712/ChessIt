@@ -10,7 +10,7 @@ import os from 'node:os';
 // Stockfish expects a board that could come from a real game. Anything else
 // (nine queens, four rows of pawns) goes to our own engine.
 export function normalArmy(fen) {
-  const rows = fen.split(' ')[0]; if (/[agh]/i.test(rows)) return false; // special pieces
+  const rows = fen.split(' ')[0]; if (/[aghc]/i.test(rows)) return false; // special pieces
   for (const [p, others] of [['P', 'NBRQ'], ['p', 'nbrq']]) {
     const n = c => rows.split(c).length - 1;
     const extra = Math.max(0, n(others[0]) - 2) + Math.max(0, n(others[1]) - 2) + Math.max(0, n(others[2]) - 2) + Math.max(0, n(others[3]) - 1);

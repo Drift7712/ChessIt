@@ -92,7 +92,7 @@ Players can play OpenAI's real model (`server/chatgpt.js`). On Netlify it runs t
 
 ## Special pieces
 
-The editor has three: amazon (`A`, queen and knight), kangaroo (`G`, hops over the first piece in any queen direction and lands right behind it) and rabbit (`H`, kangaroo and knight). Stockfish does not know them, so our own engine plays those boards.
+The editor has four: amazon (`A`, queen and knight), kangaroo (`G`, hops over the first piece in any queen direction and lands right behind it), rabbit (`H`, kangaroo and knight) and camel (`C`, an amazon that jumps over every piece). Stockfish does not know them, so our own engine plays those boards.
 
 ## Clubs
 
