@@ -9,6 +9,7 @@ import { OPENINGS } from './openings.js';
 import { explain } from './explain.js';
 import { Talk } from './talk.js';
 import { Voice } from './voice.js';
+import { Recorder, canRecord } from './recorder.js';
 import { PHRASES, TOPICS, DAYS, PARTS } from './phrases.js';
 import { KINDS, evaluate, rate, accuracy } from './review.js';
 
@@ -48,6 +49,7 @@ function beep(kind) {
 const ICON = {
   play: '<path d="M7 21h12v-2c0-6 1-15-9-16L9 1 8 4C5 6 5 8 3 11c0 2 1 3 3 3l4-2c0 3-3 4-3 9z"/>', cups: '<path d="M6 2h12v2h4c0 5-2 7-5 8-1 2-2 3-4 3v3h4v3H7v-3h4v-3c-2 0-3-1-4-3-3-1-5-3-5-8h4zm0 4H4c0 2 1 3 2 4zm12 0v4c1-1 2-2 2-4z"/>',
   puzzle: '<path d="M10 3a2.5 2.5 0 0 1 5 0c0 .8-.5 1.3-.5 2H19v5c.7 0 1.2-.5 2-.5a2.5 2.5 0 0 1 0 5c-.8 0-1.3-.5-2-.5v6h-5.5c0-.8.5-1.2.5-2a2.5 2.5 0 0 0-5 0c0 .8.5 1.2.5 2H4v-5.5c.8 0 1.2.5 2 .5a2.5 2.5 0 0 0 0-5c-.8 0-1.2.5-2 .5V5h6.5c0-.7-.5-1.2-.5-2z"/>', clubs: '<path d="M12 1 3 4.5v6C3 16.5 6.8 21.3 12 23c5.2-1.7 9-6.5 9-12.5v-6zm0 5 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8L6.5 10l3.8-.5z"/>', watch: '<path d="M12 5C6.5 5 2.5 9 1 12c1.5 3 5.5 7 11 7s9.5-4 11-7c-1.5-3-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>',
+  record: '<path d="M3 5h12a2 2 0 0 1 2 2v2.5l5-3v11l-5-3V17a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm6 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/>',
   learn: '<path d="M12 3 1 8l11 5 9-4.1V16h2V8zM5 12.2V17c2 2.4 4.4 3.5 7 3.5s5-1.1 7-3.5v-4.8l-7 3.200z"/>',
   editor: '<path d="M2 2h9v9H2zm11 11h9v9h-9zM20 2l2 2-7 7h-2V9zM2 13h9v9H2zm2 2v5h5v-5z"/>', styles: '<path d="M12 2a10 10 0 1 0 0 20c2 0 2-2 1-3s0-3 2-3h3c2 0 4-2 4-5 0-5-4-9-10-9zM6 13a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3-5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
   profile: '<path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-9 10c0-5 4-8 9-8s9 3 9 8z"/>',
@@ -76,7 +78,7 @@ const botBy = id => (id === 'gpt' ? GPT : null) || coachById(id) || BOTS[id - 1]
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
 const CUP = `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${ICON.cups}</svg>`;
-const MORE = { puzzle: 'Puzzle', watch: 'Watch', clubs: 'Clubs' }; // in the side bar on a computer, as buttons under Play on a phone
+const MORE = { puzzle: 'Puzzle', watch: 'Watch', clubs: 'Clubs', record: 'Record' }; // in the side bar on a computer, as buttons under Play on a phone
 const TABS = { play: 'Play', learn: 'Learn', cups: 'Cups', editor: 'Editor', styles: 'Styles', profile: 'Profile' };
 const TIMES = { '3+2': '3 min + 2 s', '5+0': '5 min', '10+0': '10 min', none: 'No clock' };
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${Object.entries(opts).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
@@ -93,7 +95,7 @@ function go(tab) {
   (S.me ? { clubs: clubTab, teacher: teacherPage, chat: chatPage, posts: postTab, coaches: coachTab, lesson: lessonTab, replay, puzzle, watch: watchTab, watching, play, learn, cups, editor, styles, profile, game: gameScreen }[tab] : auth)();
   window.scrollTo(0, 0);
 }
-nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.t === 'play' && S.game && !S.game.over ? 'game' : b.dataset.t === 'learn' && T ? 'lesson' : b.dataset.t); });
+nav.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'record') { record(); return; } go(b.dataset.t === 'play' && S.game && !S.game.over ? 'game' : b.dataset.t === 'learn' && T ? 'lesson' : b.dataset.t); });
 function ask(html, wire) { dlg.innerHTML = html; dlg.showModal(); wire?.(dlg); }
 dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x]')) dlg.close(); });
 
@@ -156,7 +158,7 @@ const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b
 // ---------- play ----------
 function play() {
   S.bot ||= BOTS.reduce((a, b) => (Math.abs(b.elo - S.me.elo) < Math.abs(a.elo - S.me.elo) ? b : a)).id;
-  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div class="row more"><button class="btn grow" data-m="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.puzzle}</svg>Puzzle of the day</button><button class="btn grow" data-m="watch"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.watch}</svg>Watch games</button><button class="btn grow" data-m="clubs"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.clubs}</svg>Clubs</button></div><div id="top"></div><div id="hw"></div></div></div>`;
+  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div class="row more"><button class="btn grow" data-m="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.puzzle}</svg>Puzzle of the day</button><button class="btn grow" data-m="watch"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.watch}</svg>Watch games</button><button class="btn grow" data-m="clubs"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.clubs}</svg>Clubs</button><button class="btn grow" data-m="record"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.record}</svg>Record</button></div><div id="top"></div><div id="hw"></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.tabIndex = -1; b.set({ fen: START });
   const draw = () => {
     if (!ONLINE && S.how !== 'bots') { $('#hw').innerHTML = soon(S.how === 'online' ? `Soon you can play against people from all over the world. Until then, try to beat all ${BOTS.length} bots.` : `Soon you can play a friend with a secret code. Until then, try to beat all ${BOTS.length} bots.`); return; }
@@ -164,7 +166,7 @@ function play() {
     drawOnline(); drawPrivate(); drawBots();
   };
   onSeg(view, 'how', v => { S.how = v; mem.set('how', v); draw(); }); draw();
-  view.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => go(x.dataset.m); });
+  view.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => (x.dataset.m === 'record' ? record() : go(x.dataset.m)); });
   if (ONLINE) { // two strong players at the board? Show it here.
     const id = seq, look = () => call('watchList', {}).then(r => { if (id === seq) { $('#top').innerHTML = r.top.length ? `<section class="panel hot"><h2>Top game live</h2>${gameRows(r.top.slice(0, 3))}</section>` : ''; } }, () => {});
     $('#top').onclick = watchClick; look(); timer = setInterval(look, 8000);
@@ -353,6 +355,52 @@ function clocks(g = S.game) {
 
 // chessit.../teachers opens the page of the teachers, also after logging in.
 let wanted = /^\/teachers\/?$/.test(location.pathname) ? 'coaches' : null; if (wanted) history.replaceState(null, '', '/teachers' + location.search + location.hash);
+// ---------- recording the screen ----------
+let R = null; const clockOf = ms => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+function recBar() {
+  let el = $('#rec'); if (!R?.state) { el?.remove(); return; }
+  if (!el) { document.body.insertAdjacentHTML('beforeend', '<div id="rec" role="status"><i></i><b class="num"></b><button class="btn sm" id="r-p"></button><button class="btn sm go" id="r-s">Stop</button></div>'); el = $('#rec'); $('#r-p').onclick = () => R.pause(); $('#r-s').onclick = () => R.stop(); }
+  el.classList.toggle('off', R.state === 'paused'); $('b', el).textContent = clockOf(R.time()); $('#r-p').textContent = R.state === 'paused' ? 'Go on' : 'Pause';
+}
+// Where the board is on this page right now, as parts of 1.
+const boardArea = () => { const b = document.querySelector('#bd'); if (!b) return null; const q = b.getBoundingClientRect(), x = Math.max(0, q.left), y = Math.max(0, q.top); return { x: x / innerWidth, y: y / innerHeight, w: (Math.min(innerWidth, q.right) - x) / innerWidth, h: (Math.min(innerHeight, q.bottom) - y) / innerHeight }; };
+function record() {
+  if (R?.state) { toast('You are recording already.'); return; }
+  if (!canRecord()) { ask('<div class="stack"><h2>Record your screen</h2><p>This browser cannot record the screen. Most phones have their own button for it: swipe open the quick settings and tap Screen recording.</p><button class="btn full" data-x>Close</button></div>'); return; }
+  let what = $('#bd') ? 'board' : 'page', len = '0', mic = '0';
+  const W = { board: ['Only the board', 'Just the chess board, nothing around it.'], page: ['This page', 'Everything you see of ChessIt.'], part: ['A part I choose', 'Draw a box around the part you want.'], screen: ['A window or the whole screen', 'Everything on it is recorded, also messages that pop up.'] };
+  ask(`<form class="stack" id="r-f"><h2>Record your screen</h2><h3>How much?</h3><div class="stack" id="r-w">${Object.entries(W).map(([k, [n, i]]) => `<button type="button" class="ch" data-w="${k}" aria-pressed="${k === what}" ${k === 'board' && !$('#bd') ? 'disabled' : ''}>${n}<span>${i}</span></button>`).join('')}</div><h3>How long?</h3>${seg('rl', { 0: 'Until I stop', 60: '1 min', 300: '5 min' }, len)}<h3>Your voice</h3>${seg('rm', { 0: 'Without', 1: 'With microphone' }, mic)}<p class="err" role="alert"></p><button class="btn go full">Start</button><p class="dim">The video is saved in your downloads and goes nowhere else. Do other people show up in it? Ask them first.</p><button type="button" class="btn full" data-x>Cancel</button></form>`, d => {
+    $('#r-w').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; what = b.dataset.w; d.querySelectorAll('#r-w .ch').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    onSeg(d, 'rl', v => { len = v; }); onSeg(d, 'rm', v => { mic = v; });
+    $('#r-f').onsubmit = async e => {
+      e.preventDefault(); $('#r-f .go').disabled = true; const x = R = new Recorder({ change: recBar, done: saveVideo }), go2 = area => { if (d.open) d.close(); setTimeout(() => { x.start(area, len * 1000); toast('Recording'); }, 350); };
+      try {
+        await x.open(what, mic === '1');
+        if (what === 'screen' || (what === 'page' && x.mine)) go2(null);
+        else if (what === 'board' && x.mine) go2(boardArea);
+        else choosePart(x, what, go2);
+      } catch (er) { x.drop(); if ($('#r-f')) { $('#r-f .go').disabled = false; $('#r-f .err').textContent = er.name === 'NotAllowedError' ? 'Nothing is recorded, because the browser got no permission.' : 'Recording does not work here. Try Chrome or Edge on a computer.'; } }
+    };
+  });
+}
+function choosePart(x, what, start) { // draw a box on a still picture of the screen
+  const W = x.video.videoWidth, H = x.video.videoHeight; let a = null, from = null, ok = false; if (dlg.open) dlg.close();
+  ask(`<div class="stack"><h2>${what === 'board' ? 'Draw a box around the board' : 'Draw a box'}</h2><p class="dim">Drag over the picture. Only that part is recorded.</p><div class="cut"><canvas></canvas><i hidden></i></div><div class="row"><button class="btn go grow" id="y" disabled>Record this part</button><button class="btn grow" id="n">Record everything</button></div><button class="btn full" data-x>Cancel</button></div>`, d => {
+    const c = $('.cut canvas', d), box = $('.cut i', d); c.width = Math.min(W, 1600); c.height = Math.round(c.width * H / W); c.getContext('2d').drawImage(x.video, 0, 0, c.width, c.height);
+    const at = e => { const q = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - q.left) / q.width)), Math.max(0, Math.min(1, (e.clientY - q.top) / q.height))]; };
+    c.onpointerdown = e => { from = at(e); c.setPointerCapture(e.pointerId); e.preventDefault(); };
+    c.onpointermove = e => { if (!from) return; const [u, v] = at(e); a = { x: Math.min(u, from[0]), y: Math.min(v, from[1]), w: Math.abs(u - from[0]), h: Math.abs(v - from[1]) }; box.hidden = false; box.style.cssText = `left:${a.x * 100}%;top:${a.y * 100}%;width:${a.w * 100}%;height:${a.h * 100}%`; $('#y').disabled = a.w < .03 || a.h < .03; };
+    c.onpointerup = () => { from = null; };
+    $('#y').onclick = () => { ok = true; const k = { ...a }; start(() => k); }; $('#n').onclick = () => { ok = true; start(null); };
+    const shut = () => { if (d.open) return; d.removeEventListener('close', shut); if (!ok) x.drop(); }; d.addEventListener('close', shut); // the event of the dialog before this one can still come
+  });
+}
+function saveVideo(blob, name) {
+  if (blob.size < 2000) { toast('The recording was too short.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  toast(`Saved in your downloads: ${name} (${(blob.size / 1048576).toFixed(1)} MB)`);
+}
+addEventListener('beforeunload', e => { if (R?.state) e.preventDefault(); }); // a reload would lose the video
 // ---------- the cheat menu (the list comes from the server, only for the owner and moderators) ----------
 // Moderators: three buttons, each needs a second tap.
 function drawMod(el) {

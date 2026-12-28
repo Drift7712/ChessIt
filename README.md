@@ -98,6 +98,10 @@ The editor has four: amazon (`A`, queen and knight), kangaroo (`G`, hops over th
 
 Everybody can start one club or be in one. Clubs have a tag, a leader and an average ELO, and are sorted by members. Moderators can close a club.
 
+## Recording
+
+`public/js/recorder.js` records the board, the page, a part the player draws, a window or the whole screen. It happens in the browser and the video goes to the downloads. Phones cannot do this in a web page.
+
 ## Teachers
 
 `/teachers` lists everybody who teaches: a text about them, when they have time, posts, stars and a chat. Only somebody who had a lesson of at least a minute can give stars. The chat outside lessons uses the safe chat; only a student can start it and both can stop it. Three reports hide a page until a moderator looks.
