@@ -2,7 +2,7 @@ import { Net } from './net.js';
 import { Board, pieceName } from './board.js';
 import { BOARDS, boardById, boardVars, texture } from './boards.js';
 import { PIECES, pieceImage, isAnimated } from './pieces.js';
-import { BOTS, LEVELS } from './bots.js';
+import { BOTS, LEVELS, GPT } from './bots.js';
 import { START, checkFen, Position, uci } from './chess.js';
 import { COACHES, coachById } from './coaches.js';
 import { OPENINGS } from './openings.js';
@@ -47,7 +47,7 @@ function beep(kind) {
 
 const ICON = {
   play: '<path d="M7 21h12v-2c0-6 1-15-9-16L9 1 8 4C5 6 5 8 3 11c0 2 1 3 3 3l4-2c0 3-3 4-3 9z"/>', cups: '<path d="M6 2h12v2h4c0 5-2 7-5 8-1 2-2 3-4 3v3h4v3H7v-3h4v-3c-2 0-3-1-4-3-3-1-5-3-5-8h4zm0 4H4c0 2 1 3 2 4zm12 0v4c1-1 2-2 2-4z"/>',
-  puzzle: '<path d="M10 3a2.5 2.5 0 0 1 5 0c0 .8-.5 1.3-.5 2H19v5c.7 0 1.2-.5 2-.5a2.5 2.5 0 0 1 0 5c-.8 0-1.3-.5-2-.5v6h-5.5c0-.8.5-1.2.5-2a2.5 2.5 0 0 0-5 0c0 .8.5 1.2.5 2H4v-5.5c.8 0 1.2.5 2 .5a2.5 2.5 0 0 0 0-5c-.8 0-1.2.5-2 .5V5h6.5c0-.7-.5-1.2-.5-2z"/>', watch: '<path d="M12 5C6.5 5 2.5 9 1 12c1.5 3 5.5 7 11 7s9.5-4 11-7c-1.5-3-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>',
+  puzzle: '<path d="M10 3a2.5 2.5 0 0 1 5 0c0 .8-.5 1.3-.5 2H19v5c.7 0 1.2-.5 2-.5a2.5 2.5 0 0 1 0 5c-.8 0-1.3-.5-2-.5v6h-5.5c0-.8.5-1.2.5-2a2.5 2.5 0 0 0-5 0c0 .8.5 1.2.5 2H4v-5.5c.8 0 1.2.5 2 .5a2.5 2.5 0 0 0 0-5c-.8 0-1.2.5-2 .5V5h6.5c0-.7-.5-1.2-.5-2z"/>', clubs: '<path d="M12 1 3 4.5v6C3 16.5 6.8 21.3 12 23c5.2-1.7 9-6.5 9-12.5v-6zm0 5 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8L6.5 10l3.8-.5z"/>', watch: '<path d="M12 5C6.5 5 2.5 9 1 12c1.5 3 5.5 7 11 7s9.5-4 11-7c-1.5-3-5.5-7-11-7zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>',
   learn: '<path d="M12 3 1 8l11 5 9-4.1V16h2V8zM5 12.2V17c2 2.4 4.4 3.5 7 3.5s5-1.1 7-3.5v-4.8l-7 3.200z"/>',
   editor: '<path d="M2 2h9v9H2zm11 11h9v9h-9zM20 2l2 2-7 7h-2V9zM2 13h9v9H2zm2 2v5h5v-5z"/>', styles: '<path d="M12 2a10 10 0 1 0 0 20c2 0 2-2 1-3s0-3 2-3h3c2 0 4-2 4-5 0-5-4-9-10-9zM6 13a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3-5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
   profile: '<path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-9 10c0-5 4-8 9-8s9 3 9 8z"/>',
@@ -71,12 +71,12 @@ async function sendPicture(file) {
   const r = await fetch(`${window.CHESSIT_SERVER || ''}/pic`, { method: 'POST', headers: { authorization: 'Bearer ' + mem.get('token') }, body }).catch(() => { throw new Error('No connection. Try again.'); });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.err || 'The picture could not be saved. Try again.');
 }
-const title = p => (p.hideTag ? '' : p.own || p.owner ? '<em class="ttl own">OWNER</em>' : p.mod ? '<em class="ttl">MOD</em>' : '');
-const botBy = id => coachById(id) || BOTS[id - 1];
+const title = p => (p.hideTag ? '' : p.own || p.owner ? '<em class="ttl own">OWNER</em>' : p.mod ? '<em class="ttl">MOD</em>' : '') + (p.club ? `<em class="ttl clb">${esc(p.club)}</em>` : '');
+const botBy = id => (id === 'gpt' ? GPT : null) || coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
 const CUP = `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${ICON.cups}</svg>`;
-const MORE = { puzzle: 'Puzzle', watch: 'Watch' }; // in the side bar on a computer, as buttons under Play on a phone
+const MORE = { puzzle: 'Puzzle', watch: 'Watch', clubs: 'Clubs' }; // in the side bar on a computer, as buttons under Play on a phone
 const TABS = { play: 'Play', learn: 'Learn', cups: 'Cups', editor: 'Editor', styles: 'Styles', profile: 'Profile' };
 const TIMES = { '3+2': '3 min + 2 s', '5+0': '5 min', '10+0': '10 min', none: 'No clock' };
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${Object.entries(opts).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
@@ -90,7 +90,7 @@ function go(tab) {
   const path = ['coaches', 'teacher', 'chat'].includes(tab) || (!S.me && wanted) ? '/teachers' : '/'; if (!window.CHESSIT_NET && location.protocol.startsWith('http') && location.pathname !== path && (path !== '/' || location.pathname.startsWith('/teachers'))) history.replaceState(null, '', path);
   clear(); S.tab = tab; nav.hidden = !S.me;
   nav.innerHTML = `<div class="brand"><img src="${window.CHESSIT_ICON || 'icons/icon-192.png'}" alt="" width="44" height="44">${LOGO}</div>` + Object.entries({ play: TABS.play, ...MORE, ...TABS }).map(([k, l]) => `<button data-t="${k}" ${MORE[k] ? 'class="wide"' : ''} ${k === tab || (k === 'play' && tab === 'game') || (k === 'watch' && tab === 'watching') || (k === 'profile' && tab === 'replay') || (k === 'learn' && (['posts', 'teacher', 'chat'].includes(tab) || tab === 'coaches' || tab === 'lesson')) ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}</button>`).join('');
-  (S.me ? { teacher: teacherPage, chat: chatPage, posts: postTab, coaches: coachTab, lesson: lessonTab, replay, puzzle, watch: watchTab, watching, play, learn, cups, editor, styles, profile, game: gameScreen }[tab] : auth)();
+  (S.me ? { clubs: clubTab, teacher: teacherPage, chat: chatPage, posts: postTab, coaches: coachTab, lesson: lessonTab, replay, puzzle, watch: watchTab, watching, play, learn, cups, editor, styles, profile, game: gameScreen }[tab] : auth)();
   window.scrollTo(0, 0);
 }
 nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.t === 'play' && S.game && !S.game.over ? 'game' : b.dataset.t === 'learn' && T ? 'lesson' : b.dataset.t); });
@@ -156,7 +156,7 @@ const head = title => `<div class="me"><h1>${title}</h1><div class="stat elo"><b
 // ---------- play ----------
 function play() {
   S.bot ||= BOTS.reduce((a, b) => (Math.abs(b.elo - S.me.elo) < Math.abs(a.elo - S.me.elo) ? b : a)).id;
-  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div class="row more"><button class="btn grow" data-m="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.puzzle}</svg>Puzzle of the day</button><button class="btn grow" data-m="watch"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.watch}</svg>Watch games</button></div><div id="top"></div><div id="hw"></div></div></div>`;
+  view.innerHTML = `<div class="game home"><div class="col idle"><div class="mid"><div id="bd"></div></div></div><div class="side">${head('Play')}${seg('how', { online: 'Online', bots: 'Bots', friend: 'Friend' }, S.how)}<div class="row more"><button class="btn grow" data-m="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.puzzle}</svg>Puzzle of the day</button><button class="btn grow" data-m="watch"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.watch}</svg>Watch games</button><button class="btn grow" data-m="clubs"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.clubs}</svg>Clubs</button></div><div id="top"></div><div id="hw"></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.tabIndex = -1; b.set({ fen: START });
   const draw = () => {
     if (!ONLINE && S.how !== 'bots') { $('#hw').innerHTML = soon(S.how === 'online' ? `Soon you can play against people from all over the world. Until then, try to beat all ${BOTS.length} bots.` : `Soon you can play a friend with a secret code. Until then, try to beat all ${BOTS.length} bots.`); return; }
@@ -173,10 +173,10 @@ function play() {
 function drawBots() {
   const p = $('#bt'); if (!p) return;
   const o = S.botOpt ||= { time: 'none', color: 'w' };
-  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<button class="btn go full" id="ok">Play</button>${botGrid(S.bot)}`;
-  const card = () => { const b = BOTS[S.bot - 1]; $('#b1').innerHTML = `${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div>`; };
+  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<button class="btn go full" id="ok">Play</button><button class="bot gpt" data-b="gpt" aria-pressed="${S.bot === 'gpt'}">${portrait(GPT)}<span><b>ChatGPT</b><small>Play the real AI</small></span></button>${botGrid(S.bot)}`;
+  const card = () => { const b = botBy(S.bot); $('#b1').innerHTML = `${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div>`; };
   card(); onSeg(p, 'bt', v => { o.time = v; }); onSeg(p, 'bc', v => { o.color = v; });
-  $('.bots', p).onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = +x.dataset.b; p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  p.onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = x.dataset.b === 'gpt' ? 'gpt' : +x.dataset.b; p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   $('#ok').onclick = () => { const d = { id: S.bot, ...o }; quiet(act('bot', d).then(() => { S.last = d; S.queue = S.room = null; })); };
 }
 const botGrid = cur => `<div class="bots">${LEVELS.map(l => `<h3>${l}</h3><div class="five">${BOTS.filter(b => b.level === l).map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span class="num">${b.elo}</span></button>`).join('')}</div>`).join('')}</div>`;
@@ -448,7 +448,7 @@ let O = null; // the old game
 async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null, moves: O.moves }; go('replay'); V.i = 0; redraw(); rateAll(); }
 function replay() {
   if (!O) { go('profile'); return; }
-  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, elo: O.elo, pic: S.me.pic }, bot = [...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
+  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, club: S.me.club, elo: O.elo, pic: S.me.pic }, bot = [GPT, ...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
   view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.style.touchAction = 'auto';
   const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
@@ -652,6 +652,31 @@ function lessonNews(m) {
   if (m.t === 'lessonEnd') { T?.win?.close(); T?.talk?.close(); T?.voice?.close(); T = null; toast(m.why); if (S.tab === 'lesson') go('coaches'); }
 }
 
+// ---------- clubs ----------
+function clubTab() {
+  const id = seq; let q = '', open = null, was = null;
+  view.innerHTML = `${head('Clubs')}<div class="two"><div class="stack" id="u-m"></div><div class="stack"><h2>Most popular clubs</h2><input id="u-q" type="search" placeholder="Search a club or a tag" aria-label="Search a club" maxlength="30" autocomplete="off"><div id="u-l" class="stack"></div></div></div>`;
+  const page = c => `<section class="panel"><h2>${title({ club: c.tag })}${esc(c.name)}</h2>${c.about ? `<p style="overflow-wrap:anywhere">${esc(c.about)}</p>` : ''}<div class="row" style="gap:26px"><div class="stat"><b class="num">${c.elo}</b><span>average ELO</span></div><div class="stat"><b class="num">${c.count}</b><span>member${c.count === 1 ? '' : 's'}</span></div></div><p class="dim">Leader: ${esc(c.leader || '–')}</p>
+    ${c.mine ? '<button class="btn full" data-u="leave">Leave this club</button>' : S.me.inClub ? '<p class="dim">Leave your own club first if you want to join.</p>' : `<button class="btn go full" data-u="join" data-id="${c.id}">Join this club</button>`}${c.canClose ? `<button class="btn sm" data-u="close" data-id="${c.id}">Close this club for everybody</button>` : ''}${c.mine ? '' : '<button class="btn sm" data-u="back">Back</button>'}</section>
+    <div class="tbl">${c.members.map((m, i) => `<div style="grid-template-columns:30px minmax(0,1fr) auto auto"><span class="num">${i + 1}</span><b class="nm">${face(m)}${title({ ...m, club: null })}${esc(m.name)}</b><span class="${m.online ? 'on' : 'dim'}">${m.lead ? 'Leader' : m.online ? 'Online' : ''}</span>${c.lead && !m.lead ? `<button class="btn sm" data-u="kick" data-n="${esc(m.name)}">Remove</button>` : `<b class="num">${m.elo}</b>`}</div>`).join('')}</div>`;
+  const make = () => `<form class="panel" id="u-f"><h2>Start your own club</h2><label>Name of the club<input id="u-n" maxlength="30" placeholder="The Flying Knights" autocomplete="off" required></label><label>Club tag, 2 to 5 letters<input id="u-t" maxlength="5" placeholder="FLY" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase" required></label><label>About your club<textarea id="u-a" rows="2" maxlength="200" placeholder="We love attacks. Everybody is welcome!"></textarea></label><p class="err" role="alert"></p><button class="btn go full">Create club</button><p class="dim">The tag shows next to the name of every member. You can hide yours in your profile.</p></form>`;
+  const load = async () => {
+    const s = q; let r, o; try { r = await call('clubs', { q }); o = open && await call('club', { id: open }).catch(() => { open = null; }); } catch { return; } if (id !== seq || s !== q) return;
+    const html = o ? page(o) : r.mine ? page(r.mine) : make(); if (html !== was) { was = html; $('#u-m').innerHTML = html; if ($('#u-f')) $('#u-f').onsubmit = send; }
+    $('#u-l').innerHTML = r.list.length ? r.list.map((c, i) => `<button class="panel club" data-o="${c.id}"><span class="rank num">${i + 1}</span><span><b>${title({ club: c.tag })}${esc(c.name)}</b><br><span class="dim">${c.count} member${c.count === 1 ? '' : 's'}</span></span><span class="stat"><b class="num">${c.elo}</b><span>avg ELO</span></span></button>`).join('') : `<p class="dim">${q ? 'No club found.' : 'There are no clubs yet. Start the first one!'}</p>`;
+  };
+  const send = e => { e.preventDefault(); call('makeClub', { name: $('#u-n').value, tag: $('#u-t').value, about: $('#u-a').value }).then(() => { toast('Your club is open!'); load(); }, x => { if ($('#u-f .err')) $('#u-f .err').textContent = x.message; }); };
+  $('#u-q').oninput = e => { q = e.target.value.trim(); load(); };
+  $('#u-l').onclick = e => { const b = e.target.closest('[data-o]'); if (b) { open = b.dataset.o; load().then(() => { if (innerWidth < 900) window.scrollTo(0, 0); }); } };
+  $('#u-m').onclick = e => {
+    const b = e.target.closest('[data-u]'); if (!b) return; const k = b.dataset.u; if (k === 'back') { open = null; load(); return; }
+    if (k !== 'join' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again'; return; }
+    const go2 = { join: ['joinClub', { id: b.dataset.id }, 'Welcome to the club!'], leave: ['leaveClub', {}, 'You left the club'], close: ['closeClub', { id: b.dataset.id }, 'The club is closed'], kick: ['kickClub', { name: b.dataset.n }, 'Removed'] }[k];
+    quiet(act(go2[0], go2[1]).then(() => { toast(go2[2]); open = null; was = null; return load(); }));
+  };
+  load(); timer = setInterval(load, 8000);
+}
+
 // ---------- gambits and tricks made by players ----------
 function postTab() {
   const id = seq; let q = '', list = [];
@@ -794,8 +819,8 @@ function editor() {
   const load = fen => { const [r, t] = fen.split(' '); map = {}; r.split('/').forEach((row, i) => { let f = 0; for (const c of row) { if (+c) f += +c; else map[F[f++] + (8 - i)] = c; } }); turn = t === 'b' ? 'b' : 'w'; };
   const fen = () => { let o = ''; for (let r = 8; r; r--) { let e = 0; for (const f of F) { const c = map[f + r]; if (!c) e++; else { o += (e || '') + c; e = 0; } } o += (e || '') + (r > 1 ? '/' : ''); } return `${o} ${turn} KQkq - 0 1`; };
   load(S.draft);
-  view.innerHTML = `${head('Editor')}<div class="game"><div class="col"><div class="mid"><div id="bd"></div></div></div><div class="side"><div class="pal" role="group" aria-label="Pieces">${[...'KQRBNPkqrbnp'].map(c => `<button data-c="${c}" aria-label="${pieceName(c)}" style='background-image:url("${pieceImage(S.me.pieces, c, false)}")'></button>`).join('')}</div>
-  <p class="dim">Pick a piece, then tap squares. Tap the same piece again to erase it. Drag to move, or drag off the board to remove.</p><div class="row"><button class="btn sm grow" data-c="x">Eraser</button><button class="btn sm grow" id="e-st">Normal start</button><button class="btn sm grow" id="e-cl">Clear</button></div>
+  view.innerHTML = `${head('Editor')}<div class="game"><div class="col"><div class="mid"><div id="bd"></div></div></div><div class="side"><div class="pal" role="group" aria-label="Pieces">${[...'KQRBNPkqrbnpAGHagh'].map(c => `<button data-c="${c}" aria-label="${pieceName(c)}" style='background-image:url("${pieceImage(S.me.pieces, c, false)}")'></button>`).join('')}</div>
+  <p class="dim">Pick a piece, then tap squares. Tap the same piece again to erase it. Drag to move, or drag off the board to remove.</p><details class="how"><summary>Special pieces</summary><p><b>Amazon:</b> moves like a queen and a knight.</p><p><b>Kangaroo:</b> hops over the first piece in its way, in any direction, and lands right behind it. It takes what stands there.</p><p><b>Rabbit:</b> a kangaroo that can also move like a knight.</p></details><div class="row"><button class="btn sm grow" data-c="x">Eraser</button><button class="btn sm grow" id="e-st">Normal start</button><button class="btn sm grow" id="e-cl">Clear</button></div>
   ${seg('et', { w: 'White moves first', b: 'Black moves first' }, turn)}<p class="err" role="alert"></p><div class="row"><button class="btn go grow" id="e-bot">Play a bot</button>${ONLINE ? '<button class="btn sky grow" id="e-pv">Private match</button>' : ''}</div>
   <form class="row" id="e-f"><input class="grow" id="e-name" style="flex:1 1 150px;width:auto" placeholder="Name this board" aria-label="Board name" maxlength="30"><button class="btn">Save</button></form><div id="e-list" class="stack"></div></div></div>`;
   const setTool = c => { tool = c; view.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c)); };
@@ -836,7 +861,7 @@ async function profile() {
   const id = seq, m = S.me;
   view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${title(m)}${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner || m.mod ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner || m.mod ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${m.inClub ? seg('clb', { 0: 'Show club tag', 1: 'Hide club tag' }, m.hideClub ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -846,6 +871,7 @@ async function profile() {
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
   if (m.owner || m.mod) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
   if (m.owner || m.mod) onSeg(view, 'tag', v => quiet(act('hideTag', { on: v === '1' }).then(() => toast(v === '1' ? `Nobody sees your ${m.owner ? 'OWNER' : 'MOD'} tag now` : 'Everybody sees your tag again'))));
+  if (m.inClub) onSeg(view, 'clb', v => quiet(act('hideClub', { on: v === '1' }).then(() => toast(v === '1' ? 'Nobody sees your club tag now' : 'Everybody sees your club tag again'))));
   onSeg(view, 'sgn', v => { S.signs = v === '1'; mem.set('signs', S.signs); });
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
   $('#lo').onclick = () => { quiet(call('logout')); signOut(); };

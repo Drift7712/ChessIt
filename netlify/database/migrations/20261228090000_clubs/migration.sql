@@ -1,0 +1,4 @@
+CREATE TABLE clubs (
+  id TEXT PRIMARY KEY,
+  data JSONB NOT NULL
+);

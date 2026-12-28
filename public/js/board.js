@@ -5,7 +5,7 @@ import { startFx } from './fx.js';
 
 const F = 'abcdefgh';
 const parse = fen => { const m = {}; fen.split(' ')[0].split('/').forEach((row, i) => { let f = 0; for (const c of row) { if (+c) f += +c; else m[F[f++] + (8 - i)] = c; } }); return m; };
-const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king', a: 'amazon', g: 'kangaroo', h: 'rabbit' };
 export const pieceName = c => (c === c.toUpperCase() ? 'white ' : 'black ') + NAME[c.toLowerCase()];
 
 export class Board {
@@ -66,10 +66,12 @@ export class Board {
   // board can still change before then.
   premoves(from) {
     const c = this.map[from], w = c === c.toUpperCase(), x = F.indexOf(from[0]), y = +from[1], out = [], add = (a, b) => { if (a >= 0 && a < 8 && b > 0 && b < 9) { out.push(F[a] + b); return true; } return false; };
-    const ray = ds => ds.forEach(([a, b]) => { for (let i = 1; add(x + a * i, y + b * i); i++); }), R = [[1, 0], [-1, 0], [0, 1], [0, -1]], B = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const ray = ds => ds.forEach(([a, b]) => { for (let i = 1; add(x + a * i, y + b * i); i++); }), R = [[1, 0], [-1, 0], [0, 1], [0, -1]], B = [[1, 1], [1, -1], [-1, 1], [-1, -1]], N = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
     switch (c.toLowerCase()) {
       case 'p': { const d = w ? 1 : -1; add(x, y + d); if (y === (w ? 2 : 7)) add(x, y + 2 * d); add(x - 1, y + d); add(x + 1, y + d); break; }
-      case 'n': [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].forEach(([a, b]) => add(x + a, y + b)); break;
+      case 'n': N.forEach(([a, b]) => add(x + a, y + b)); break;
+      case 'a': N.forEach(([a, b]) => add(x + a, y + b)); ray([...R, ...B]); break;
+      case 'g': case 'h': if (c.toLowerCase() === 'h') N.forEach(([a, b]) => add(x + a, y + b)); [...R, ...B].forEach(([a, b]) => { for (let i = 2; add(x + a * i, y + b * i); i++); }); break;
       case 'b': ray(B); break; case 'r': ray(R); break; case 'q': ray([...R, ...B]); break;
       default: [...R, ...B].forEach(([a, b]) => add(x + a, y + b)); if (from === (w ? 'e1' : 'e8')) { add(6, y); add(2, y); }
     }

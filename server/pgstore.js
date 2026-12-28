@@ -7,7 +7,7 @@ const DAY = 864e5, NEW = { owner: 0, banned: 0, elo: 500, peak: 500, streak: 0, 
 const sha = t => crypto.createHash('sha256').update(t).digest('hex'); // only a hash of a login token is stored
 
 export async function openPgStore(pool, { delay = 250 } = {}) {
-  const users = new Map(), byName = new Map(), sessions = new Map(), tours = new Map();
+  const users = new Map(), byName = new Map(), sessions = new Map(), tours = new Map(), clubs = new Map();
   const dirty = new Map(); let timer = null, busy = Promise.resolve();
   const putUser = (id, name, data) => { const u = { ...data, id: Number(id), name }; users.set(u.id, u); byName.set(name.toLowerCase(), u.id); return u; };
   const dropUser = id => { const u = users.get(id); if (u) { users.delete(id); byName.delete(u.name.toLowerCase()); } for (const [t, s] of sessions) if (s.uid === id) sessions.delete(t); for (const t of tours.values()) delete t.players[id]; };
@@ -16,6 +16,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
   for (const r of (await pool.query('SELECT id,name,data FROM users')).rows) putUser(r.id, r.name, r.data);
   for (const r of (await pool.query('SELECT token,uid,created FROM sessions')).rows) sessions.set(r.token, { uid: Number(r.uid), created: Number(r.created) });
   for (const r of (await pool.query('SELECT id,data FROM tours')).rows) tours.set(r.id, r.data);
+  for (const r of (await pool.query('SELECT id,data FROM clubs')).rows) clubs.set(r.id, r.data);
 
   async function write(kind, id) {
     if (kind === 'user') {
@@ -28,6 +29,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
       const s = sessions.get(id);
       return s ? pool.query('INSERT INTO sessions(token,uid,created) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [id, s.uid, s.created]) : pool.query('DELETE FROM sessions WHERE token=$1', [id]);
     }
+    if (kind === 'club') return clubs.has(id) ? pool.query('INSERT INTO clubs(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data', [id, JSON.stringify(clubs.get(id))]) : pool.query('DELETE FROM clubs WHERE id=$1', [id]);
     return pool.query('INSERT INTO tours(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data', [id, JSON.stringify(tours.get(id))]);
   }
   function flush() {
@@ -82,6 +84,10 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     delBoard(uid, id) { const u = edit(uid); u.boards = u.boards.filter(b => b.id !== id); },
     addGame(uid, g) { const u = edit(uid); u.games = [{ opp: g.opp, oppElo: g.oppElo, kind: g.kind, result: g.result, delta: g.delta, at: g.at || Date.now(), line: g.line }, ...u.games].slice(0, 15); },
     games: uid => users.get(uid).games,
+    clubs: () => [...clubs.values()], club: id => clubs.get(id),
+    saveClub(c) { clubs.set(c.id, { ...c }); touch('club', c.id); },
+    delClub(id) { for (const u of users.values()) if (u.club === id) edit(u.id).club = null; clubs.delete(id); touch('club', id); },
+    members: id => [...users.values()].filter(u => u.club === id && !u.banned).map(pub),
     teachers: () => [...users.values()].filter(u => u.coach && !u.banned).map(pub),
     posts: () => [...users.values()].flatMap(u => (u.posts || []).map(p => ({ ...p, uid: u.id }))),
     savePost(uid, p) { const u = edit(uid), { uid: _, ...x } = p; u.posts = [...(u.posts || []).filter(o => o.id !== p.id), x]; },

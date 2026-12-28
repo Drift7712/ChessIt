@@ -138,6 +138,12 @@ export const PIECES = S.trim().split('\n').map(l => { const [id, name, shape, w,
 export const piecesById = id => PIECES.find(p => p.id === id) || PIECES[0];
 export const isAnimated = s => /^(fire|glow)/.test(s.back) || s.ex.some(e => e === 'antenna' || e === 'visor');
 
+// The special pieces have one shape, in the colours of every style.
+const SPECIAL = {
+  a: SHAPES.classic.q + '<g class="dk" transform="translate(35.5 53) scale(.27)"><path d="M33 78c0-16 15-22 14-32-7 4-14 8-20 6-6-3-7-8-3-13 6-7 9-13 16-18l1-11 9 7c19 2 27 23 24 61z"/></g>',
+  g: '<path d="M40 79c-9-4-11-13-7-22 3-8 8-13 9-21l-9 1c-6 0-8-6-4-9l8-6-4-13c6 1 9 5 11 10l3-10c5 4 6 10 4 15 6 5 7 12 7 18 9 6 14 15 13 25 6 3 10 0 12-6l6 2c-2 11-10 17-21 14l-3 2z"/><path class="ln" d="M47 47l-8 7M57 58c-6 4-8 10-6 17"/><circle class="dk" cx="41" cy="27" r="2.6"/>',
+  h: '<path d="M37 45C29 31 28 14 35 9c7 3 10 17 10 29h10c0-12 3-26 10-29 7 5 6 22-2 36 10 7 11 24 1 33H36c-10-9-9-26 1-33z"/><path class="ln" d="M37 18c2 7 3 13 3 20M63 18c-2 7-3 13-3 20M50 64v5M50 69l-5 3M50 69l5 3"/><circle class="dk" cx="43" cy="55" r="3"/><circle class="dk" cx="57" cy="55" r="3"/>',
+};
 const graphemes = s => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].map(x => x.segment);
 const cache = new Map();
 // Returns a data: URI. `c` is a FEN letter: upper case is white.
@@ -146,7 +152,11 @@ export function pieceImage(id, c, motion = true) {
   if (cache.has(key)) return cache.get(key);
   const s = piecesById(id), white = c === c.toUpperCase(), t = c.toLowerCase();
   let out;
-  if (s.shape === 'standard') out = `<g transform="scale(2.5)">${STANDARD[c]}</g>`;
+  if (SPECIAL[t]) {
+    const [a, b, o] = s.shape === 'standard' ? (white ? ['#ffffff', '#ffffff', '#000000'] : ['#111111', '#111111', '#000000']) : s.shape === 'emoji' ? (white ? ['#fffdf5', '#f0e6cc', '#5a4a30'] : ['#3a3244', '#2a2430', '#f5c04a']) : (white ? s.w : s.b).split(',');
+    const dark = [1, 3, 5].reduce((n, i) => n + parseInt(a.slice(i, i + 2), 16), 0) < 330, line = dark ? '#ffffff' : o;
+    out = `<style>.ln{fill:none;stroke:${line};stroke-opacity:.8}.dk,.dk path{fill:${line};stroke:none}</style><defs><linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><g fill="url(#g)" stroke="${o}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${SPECIAL[t]}${BASE}</g>`;
+  } else if (s.shape === 'standard') out = `<g transform="scale(2.5)">${STANDARD[c]}</g>`;
   else if (s.shape === 'emoji') {
     const e = graphemes(white ? s.w : s.b)['prbnqk'.indexOf(t)];
     const crown = { k: 'M35 15l5 8 10-12 10 12 5-8v14H35z', q: 'M38 17l6 6 6-9 6 9 6-6v11H38z' }[t];

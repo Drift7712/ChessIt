@@ -2,8 +2,12 @@
 // king per side, including editor boards with extra pieces.
 // Pieces are signed ints: white > 0, black < 0. Squares are 0x88.
 export const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+// Special pieces, only on editor boards. Amazon: queen and knight in one. Kangaroo:
+// hops in any queen direction over the first piece and lands right behind it.
+// Rabbit (h, a hare): kangaroo and knight in one.
+export const AMAZON = 7, KANGAROO = 8, RABBIT = 9;
 export const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const LET = '.pnbrqk';
+const LET = '.pnbrqkagh';
 export const sqName = s => 'abcdefgh'[s & 7] + ((s >> 4) + 1);
 export const sqIndex = n => 'abcdefgh'.indexOf(n[0]) + (n.charCodeAt(1) - 49) * 16;
 export const SQUARES = [];
@@ -17,7 +21,7 @@ const B_D = [17, 15, -17, -15], R_D = [1, -1, 16, -16];
 // Zobrist keys, from a fixed seed so they are the same everywhere.
 let seed = 20240607;
 const rnd32 = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
-const Z = new Int32Array(13 * 128 * 2).map(rnd32), ZC = new Int32Array(32).map(rnd32), ZE = new Int32Array(256).map(rnd32);
+const Z = new Int32Array(19 * 128 * 2).map(rnd32), ZC = new Int32Array(32).map(rnd32), ZE = new Int32Array(256).map(rnd32);
 const ZT = [rnd32(), rnd32()];
 
 export const mFrom = m => m & 127, mTo = m => (m >> 7) & 127, mPromo = m => (m >> 14) & 7, mFlag = m => (m >> 17) & 7;
@@ -47,8 +51,8 @@ export class Position {
   // Recompute everything derived from the board. Call after editing `b` by hand.
   refresh() {
     const b = this.b;
-    this.kw = this.kb = -1;
-    for (const s of SQUARES) { if (b[s] === 6) this.kw = s; else if (b[s] === -6) this.kb = s; }
+    this.kw = this.kb = -1; this.fairy = false;
+    for (const s of SQUARES) { if (b[s] > 6 || b[s] < -6) this.fairy = true; if (b[s] === 6) this.kw = s; else if (b[s] === -6) this.kb = s; }
     if (b[4] !== 6) this.castle &= ~3;
     if (b[7] !== 4) this.castle &= ~1;
     if (b[0] !== 4) this.castle &= ~2;
@@ -62,7 +66,7 @@ export class Position {
     if (this.ep >= 0) { this.h1 ^= ZE[this.ep]; this.h2 ^= ZE[this.ep + 128]; }
     if (this.turn < 0) { this.h1 ^= ZT[0]; this.h2 ^= ZT[1]; }
   }
-  x(p, s) { const i = ((p + 6) * 128 + s) * 2; this.h1 ^= Z[i]; this.h2 ^= Z[i + 1]; }
+  x(p, s) { const i = ((p + 9) * 128 + s) * 2; this.h1 ^= Z[i]; this.h2 ^= Z[i + 1]; }
 
   // ep is recorded only when a pawn of the side to move can really take there.
   epUsable(ep) {
@@ -107,6 +111,20 @@ export class Position {
         t += d;
       }
     }
+    return this.fairy && this.attackedBySpecial(s, by);
+  }
+  // The same for amazons, kangaroos and rabbits, asked only when there are any.
+  attackedBySpecial(s, by) {
+    const b = this.b;
+    for (let i = 0; i < 8; i++) {
+      let t = s + N_D[i]; if (!(t & 0x88) && (b[t] === 7 * by || b[t] === 9 * by)) return true;
+      const d = K_D[i]; t = s + d; if (t & 0x88) continue;
+      const over = b[t]; // a kangaroo needs a piece right next to the square
+      if (over) t += d;
+      while (!(t & 0x88) && !b[t]) t += d;
+      if (over === 7 * by) return true; if (t & 0x88) continue;
+      if (over ? b[t] === 8 * by || b[t] === 9 * by : b[t] === 7 * by) return true;
+    }
     return false;
   }
   king(c) { return c > 0 ? this.kw : this.kb; }
@@ -129,6 +147,15 @@ export class Position {
           const q = b[t] * us;
           if (q < 0 && q !== -6) { if (t >> 4 === last) for (let k = 5; k >= 2; k--) out.push(mk(s, t, k)); else out.push(mk(s, t)); }
           else if (t === this.ep && !q) out.push(mk(s, t, 0, EP));
+        }
+        continue;
+      }
+      if (p > 6) {
+        const go = t => { if (t & 0x88) return; const q = b[t] * us; if (q ? q < 0 && q !== -6 : !caps) out.push(mk(s, t)); };
+        if (p !== 8) for (const d of N_D) go(s + d);
+        for (const d of K_D) {
+          let t = s + d; while (!(t & 0x88) && !b[t]) { if (p === 7) go(t); t += d; }
+          if (!(t & 0x88)) go(p === 7 ? t : t + d);
         }
         continue;
       }
@@ -216,7 +243,7 @@ export class Position {
 
   insufficient() {
     let minor = 0;
-    for (const s of SQUARES) { const p = Math.abs(this.b[s]); if (p === 1 || p === 4 || p === 5) return false; if (p === 2 || p === 3) minor++; }
+    for (const s of SQUARES) { const p = Math.abs(this.b[s]); if (p === 1 || p === 4 || p === 5 || p > 6) return false; if (p === 2 || p === 3) minor++; }
     return minor <= 1;
   }
 }
@@ -225,7 +252,7 @@ export class Position {
 export function checkFen(fen) {
   if (typeof fen !== 'string' || fen.length > 120) return 'That board is not valid.';
   const rows = fen.split(' ')[0].split('/');
-  if (rows.length !== 8 || !rows.every(r => /^[pnbrqkPNBRQK1-8]+$/.test(r) && [...r].reduce((n, c) => n + (+c || 1), 0) === 8)) return 'That board is not valid.';
+  if (rows.length !== 8 || !rows.every(r => /^[pnbrqkaghPNBRQKAGH1-8]+$/.test(r) && [...r].reduce((n, c) => n + (+c || 1), 0) === 8)) return 'That board is not valid.';
   const all = rows.join('');
   if (all.split('K').length !== 2) return 'White needs exactly one king.';
   if (all.split('k').length !== 2) return 'Black needs exactly one king.';

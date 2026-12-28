@@ -1,6 +1,6 @@
 // Puts a move into words. Used in lessons and by the coaches during a game.
 import { Position, uci, mFrom, mTo, mPromo, mFlag, sqName } from './chess.js';
-const NAME = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'], VAL = [0, 1, 3, 3, 5, 9, 0];
+const NAME = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king', 'amazon', 'kangaroo', 'rabbit'], VAL = [0, 1, 3, 3, 5, 9, 0, 12, 2, 5];
 const CENTRE = new Set(['d4', 'e4', 'd5', 'e5']);
 export const pieceOn = (fen, sq) => { const p = new Position(fen), i = 'abcdefgh'.indexOf(sq[0]) + (sq[1] - 1) * 16; return NAME[Math.abs(p.b[i])]; };
 

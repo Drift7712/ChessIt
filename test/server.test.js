@@ -17,11 +17,11 @@ let MEM = null;
 if (process.env.TEST_STORE === 'pg') { const pool = { query: async () => ({ rows: [] }) }, made = []; for (let i = 0; i < 60; i++) made.push(await openPgStore(pool, { delay: 5 })); MEM = () => made.pop(); }
 
 const flush = () => new Promise(r => setTimeout(r, 5));
-function setup(t0 = Date.UTC(2026, 5, 10, 6), mail = null) {
+function setup(t0 = Date.UTC(2026, 5, 10, 6), mail = null, gpt = null) {
   const w = { t: t0 }; let k = 0;
   w.store = MEM ? MEM() : openStore(':memory:');
   w.core = createCore({
-    store: w.store, mail, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
+    store: w.store, mail, gpt, now: () => w.t, botDelay: 0, tour: { tz: 'Europe/Brussels', hours: [14, 19] },
     hash: async p => 'h' + p, verify: async (p, h) => h === 'h' + p, token: () => 'tok' + ++k,
     engines: { bot: async (f, e, a) => botMove(f, e, a), analyse: async (f, o) => analyse(f, { ...o, ms: 20 }) },
   });
@@ -361,6 +361,33 @@ test('teacher pages, stars and chats', async () => {
   await s.call('chatStop', T); await assert.rejects(t.call('chatSay', { name: 'Sam', text: 'hello' }), /stopped/);
   for (const n of ['Ace', 'Bea', 'Cid']) await (await w.user(n)).call('flagTeacher', T); assert.equal((await s.call('coaches')).list.length, 0); assert.equal((await d.call('coaches')).list.length, 1); await d.call('flagTeacher', T); assert.equal((await s.call('coaches')).list.length, 1);
   await assert.rejects(s.call('clearTeacher', T), /cannot/); await d.call('clearTeacher', T); assert.equal((await s.call('coaches')).list.length, 0);
+});
+
+test('clubs', async () => {
+  const w = setup(), d = await w.user('Drift'), a = await w.user('Ann'), b = await w.user('Bob'), c = await w.user('Cas'), set = (n, elo) => w.store.setUser(w.store.userByName(n).id, { elo }), F = { name: 'The Flying Knights', tag: 'fly', about: 'We love attacks.' };
+  for (const [x, why] of [[{ tag: 'F' }, /tag/], [{ tag: 'MOD' }, /another tag/], [{ name: '<i>' }, /name/], [{ about: 'join www.x.com' }, /links/], [{ name: 'Shit club' }, /friendly/]]) await assert.rejects(a.call('makeClub', { ...F, ...x }), why);
+  const { id } = await a.call('makeClub', F); assert.equal(a.me().club, 'FLY'); await assert.rejects(b.call('makeClub', { ...F, name: 'Other' }), /tag is taken/); await assert.rejects(a.call('makeClub', { name: 'Two', tag: 'TWO' }), /Leave/);
+  set('Ann', 700); set('Bob', 900); await b.call('joinClub', { id }); const p = (await b.call('clubs')).mine; assert.deepEqual([p.count, p.elo, p.leader, p.tag, p.lead], [2, 800, 'Ann', 'FLY', false]);
+  await c.call('makeClub', { name: 'Solo', tag: 'SOLO' }); assert.deepEqual((await d.call('clubs')).list.map(x => x.tag), ['FLY', 'SOLO']); assert.equal((await d.call('clubs', { q: 'sol' })).list.length, 1);
+  await w.match(a, c); assert.equal(c.g().players.w.club, 'FLY'); assert.equal(a.g().players.b.club, 'SOLO'); await a.call('hideClub', { on: true }); assert.equal(c.g().players.w.club, null); assert.equal(a.me().club, null); assert.equal(a.me().inClub, true); await a.call('resign', { game: a.g().id }); assert.equal((await d.call('profile')).top.find(x => x.name === 'Cas').club, 'SOLO');
+  await assert.rejects(b.call('kickClub', { name: 'Ann' }), /leader/); await assert.rejects(b.call('closeClub', { id }), /leader/); await a.call('leaveClub'); assert.equal((await b.call('clubs')).mine.lead, true); await a.call('joinClub', { id }); await b.call('kickClub', { name: 'Ann' }); await assert.rejects(a.call('joinClub', { id }), /removed/);
+  await b.call('leaveClub'); assert.equal((await d.call('clubs')).list.length, 1); await assert.rejects(a.call('joinClub', { id }), /exist/); await d.call('closeClub', { id: (await d.call('clubs')).list[0].id }); assert.equal(c.me().inClub, false);
+});
+
+test('special pieces', async () => {
+  const to = (fen, sq) => new Position(fen).legal().map(uci).filter(m => m.startsWith(sq)).map(m => m.slice(2)).sort().join(' ');
+  assert.equal(to('4k3/8/8/p7/8/2P5/1P6/G2P3K w - - 0 1', 'a1'), 'a6 e1'); assert.equal(to('4k3/8/8/p7/8/2P5/1P6/H2P3K w - - 0 1', 'a1'), 'a6 b3 c2 e1'); assert.equal(to('4k3/8/8/8/3A4/8/8/7K w - - 0 1', 'd4').split(' ').length, 35);
+  assert.equal(new Position('4k3/8/8/8/8/8/4p3/G3P1K1 b - - 0 1').inCheck(), false); assert.equal(new Position('G2pk3/8/8/8/8/8/8/6K1 b - - 0 1').inCheck(), true);
+  const w = setup(), a = await w.user('Ann'), fen = 'rgbakbhr/pppppppp/8/8/8/8/PPPPPPPP/RHBAKBGR w KQkq - 0 1'; await a.call('bot', { id: 5, fen, color: 'w' }); await a.move('b1c3'); for (let i = 0; i < 100 && a.g().moves.length < 2; i++) await flush(); assert.equal(a.g().moves[0], 'Hc3'); assert.equal(a.g().moves.length, 2); await a.call('resign', { game: a.g().id });
+  const g = (await a.call('profile')).games[0], o = await a.call('oldGame', { at: g.at }); assert.equal(o.line[0].fen, fen); await a.call('saveBoard', { name: 'Zoo', fen });
+});
+
+test('ChatGPT plays its own moves', async () => {
+  let answer = async ({ moves }) => moves.at(-1); const w = setup(undefined, null, { perPlayer: 2, perDay: 3, move: x => answer(x) }), a = await w.user('Ann'), b = await w.user('Bob'), play = async c => { await c.call('bot', { id: 'gpt', color: 'w' }); await c.move('e2e4'); for (let i = 0; i < 50 && c.g().moves.length < 2 && !c.g().over; i++) await flush(); };
+  await play(a); assert.equal(a.g().players.b.name, 'ChatGPT'); assert.equal(a.g().moves.length, 2); assert.equal(a.g().casual, true); await a.call('resign', { game: a.g().id }); assert.equal(a.me().elo, 500); assert.equal(a.me().losses, 0); await a.call('profile');
+  answer = async () => { throw new Error('down'); }; await play(a); assert.equal(a.g().over.result, 'none'); assert.match(a.g().over.why, /does not answer/); assert.equal(a.g().moves.length, 1);
+  await assert.rejects(a.call('bot', { id: 'gpt', color: 'w' }), /2 times/); await assert.rejects(b.call('bot', { id: 'gpt', color: 'w', fen: '4k3/8/8/8/8/8/P7/4K3 w - - 0 1' }), /normal chess/); await play(b); await assert.rejects(b.call('bot', { id: 'gpt', color: 'w' }), /enough for today/);
+  await assert.rejects(setup().user('Zed').then(z => z.call('bot', { id: 'gpt' })), /not connected/);
 });
 
 test('Drift: kick and ban', async () => {
