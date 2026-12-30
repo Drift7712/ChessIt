@@ -8,7 +8,6 @@ import { WebSocketServer } from 'ws';
 import { createCore } from './core.js';
 import { createMail } from './mail.js';
 import { createMove } from './move.js';
-import { createChatGPT } from './chatgpt.js';
 import { checkPicture } from './picture.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -23,7 +22,7 @@ export async function createApp({ store, engines, env, root }) {
   const core = createCore({
     store, engines, hash, verify, token: () => crypto.randomBytes(32).toString('base64url'),
     tour: { tz: env.TOURNAMENT_TZ || 'Europe/Brussels', hours: (env.TOURNAMENT_HOURS || '14,19').split(',').map(Number) },
-    mail: env.LOGIN_EMAILS === 'false' ? withoutSend(createMail(env.SITE_URL)) : createMail(env.SITE_URL), digest: t => crypto.createHash('sha256').update(t).digest('hex'), move: createMove(env.OLD_SITE), gpt: createChatGPT(env), checkPicture,
+    mail: env.LOGIN_EMAILS === 'false' ? withoutSend(createMail(env.SITE_URL)) : createMail(env.SITE_URL), digest: t => crypto.createHash('sha256').update(t).digest('hex'), move: createMove(env.OLD_SITE), checkPicture,
     cheatsInTours: env.CHEATS_IN_TOURNAMENTS !== 'false',
   });
   if (!await core.seedOwner(env.DRIFT_PASSWORD, env.DRIFT_EMAIL)) console.warn('DRIFT_PASSWORD is not set, so there is no Drift account yet.');

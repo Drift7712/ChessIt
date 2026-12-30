@@ -2,7 +2,7 @@ import { Net } from './net.js';
 import { Board, pieceName } from './board.js';
 import { BOARDS, boardById, boardVars, texture } from './boards.js';
 import { PIECES, pieceImage, isAnimated } from './pieces.js';
-import { BOTS, LEVELS, GPT, STARS } from './bots.js';
+import { BOTS, LEVELS, STARS } from './bots.js';
 import { START, checkFen, Position, uci } from './chess.js';
 import { COACHES, coachById } from './coaches.js';
 import { OPENINGS } from './openings.js';
@@ -76,7 +76,7 @@ async function sendPicture(file) {
 }
 const title = p => (p.hideTag ? '' : p.own || p.owner ? '<em class="ttl own">OWNER</em>' : p.mod ? '<em class="ttl">MOD</em>' : '') + (p.tag && !p.hideTag ? `<em class="ttl lab">${esc(p.tag)}</em>` : '') + (p.club ? `<em class="ttl clb">${esc(p.club)}</em>` : '');
 const botId = v => (/^\d+$/.test(v) ? +v : v);
-const botBy = id => (id === 'gpt' ? GPT : null) || STARS.find(b => b.id === id) || coachById(id) || BOTS[id - 1];
+const botBy = id => STARS.find(b => b.id === id) || coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
 const CUP = `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${ICON.cups}</svg>`;
@@ -201,11 +201,10 @@ function play() {
 function drawBots() {
   const p = $('#bt'); if (!p) return;
   const o = S.botOpt ||= { time: 'none', color: 'w' };
-  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<div id="b2"></div><button class="btn go full" id="ok">Play</button><button class="bot gpt" data-b="gpt" aria-pressed="${S.bot === 'gpt'}">${portrait(GPT)}<span><b>ChatGPT</b><small>Play the real AI</small></span></button>${botGrid(S.bot)}`;
+  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<button class="btn go full" id="ok">Play</button>${botGrid(S.bot)}`;
   const card = () => { const b = botBy(S.bot); $('#b1').innerHTML = `${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div>`; };
-  const more = () => { $('#b2').innerHTML = S.bot === 'gpt' ? `${seg('gt', { 0: 'Plays by the rules', 1: 'May cheat' }, o.trick ? '1' : '0')}` : ''; if (S.bot === 'gpt') onSeg($('#b2'), 'gt', v => { o.trick = v === '1'; }); }; more();
   card(); onSeg(p, 'bt', v => { o.time = v; }); onSeg(p, 'bc', v => { o.color = v; });
-  p.onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = botId(x.dataset.b); more(); p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  p.onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = botId(x.dataset.b); p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   $('#ok').onclick = () => { const d = { id: S.bot, ...o }; quiet(act('bot', d).then(() => { S.last = d; S.queue = S.room = null; })); };
 }
 const botGrid = cur => `<div class="bots"><h3>Famous names (fan bots)</h3><div class="five three">${STARS.map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span>${esc(b.name)}<br><b class="num">${b.elo}</b></span></button>`).join('')}</div>${LEVELS.map(l => `<h3>${l}</h3><div class="five">${BOTS.filter(b => b.level === l).map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span class="num">${b.elo}</span></button>`).join('')}</div>`).join('')}</div>`;
@@ -535,7 +534,7 @@ let O = null; // the old game
 async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null, moves: O.moves }; go('replay'); V.i = 0; redraw(); rateAll(); }
 function replay() {
   if (!O) { go('profile'); return; }
-  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, tag: S.me.tag, club: S.me.club, elo: O.elo, pic: S.me.pic }, bot = [GPT, ...STARS, ...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
+  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, tag: S.me.tag, club: S.me.club, elo: O.elo, pic: S.me.pic }, bot = [...STARS, ...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
   view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.style.touchAction = 'auto';
   const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
@@ -1008,7 +1007,6 @@ net.on = m => {
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
   } else if (['dm', 'ask', 'askGone', 'askEnd', 'lesson', 'lessonEnd', 'signal', 'voice'].includes(m.t)) { lessonNews(m);
-  } else if (m.t === 'trick') { beep('take'); toast(m.drop ? `ChatGPT cheats! A new piece appears: ${m.move}` : `ChatGPT cheats! It plays ${m.move}`);
   } else if (m.t === 'tagged') { S.cheats = m.cheats || null; toast(m.tag ? `You got a tag: ${m.tag}${m.on ? '. You have cheats now!' : ''}` : m.on ? 'You have cheats now!' : 'Your tag is gone.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'mod') { S.cheats = m.cheats || null; toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'kicked') toast('You were removed from this game.');

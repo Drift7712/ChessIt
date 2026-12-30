@@ -37,8 +37,6 @@ Prometheus|Finds moves nobody understands.
 The Oracle|The very last one. Nobody beats it. Yet.`;
 const SETS = ['staunton', 'steel', 'jade', 'royal', 'club'], TOP = ['gold', 'crystal', 'samurai', 'cyborg', 'demonic'];
 export const LEVELS = ['Beginner', 'Casual', 'Club player', 'Expert', 'Master', 'Legend', 'Machine'];
-// The real thing: OpenAI's model, asked for every move. No ELO, because nobody knows it.
-export const GPT = { id: 'gpt', elo: '?', name: 'ChatGPT', say: 'A real AI from OpenAI. It thinks in words, so it plays strange moves sometimes.', set: 'cyborg', piece: 'q' };
 export const BOTS = B.split('\n').map((l, i) => {
   const [name, say] = l.split('|');
   return { id: i + 1, elo: (i + 1) * 100, name, say, level: LEVELS[i / 5 | 0], set: (i < 30 ? SETS : TOP)[i % 5], piece: 'PNBRQKK'[i / 5 | 0] };

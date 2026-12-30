@@ -90,10 +90,6 @@ To show "Coming soon" at online games, private matches and tournaments, change `
 
 Anybody can offer to be a coach (Learn > Learn with a real player). Both see one live board; the coach decides whether the student may move. Because players can be children, people who do not know each other type in a safe chat: only words of a fixed list and chess moves go through (`server/safechat.js`). Free typing, microphone and screen sharing (`public/js/talk.js`, WebRTC) work only in lessons joined with a secret code. Lessons are free; there are no payments. The voice (`public/js/voice.js`) goes through the game server as small pieces of sound that are never stored, so it works on every network. The screen goes straight between the browsers; without a TURN server that does not work on some strict networks.
 
-## ChatGPT
-
-Players can play OpenAI's real model (`server/chatgpt.js`). On Netlify it runs through the AI Gateway in `netlify/functions/gpt.mjs`, paid with the credits of the site; elsewhere set `OPENAI_API_KEY`. `OPENAI_MODEL`, `GPT_GAMES_PER_PLAYER` and `GPT_GAMES_PER_DAY` are optional; without them there is no limit. A player can allow ChatGPT to cheat: then it sometimes invents a move against the rules. These games do not change ELO. If the model does not answer, the game is called off; another engine never plays in its name.
-
 ## Special pieces
 
 The editor has four: amazon (`A`, queen and knight), kangaroo (`G`, hops over the first piece in any queen direction and lands right behind it), rabbit (`H`, kangaroo and knight) and camel (`C`, an amazon that jumps over every piece). Stockfish does not know them, so our own engine plays those boards.

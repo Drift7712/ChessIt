@@ -1,7 +1,7 @@
 // The game itself: accounts, matches, clocks, ELO, tournaments, cheats.
 // No Node APIs in here; storage, engines and hashing are passed in.
 import { Position, checkFen, START, SQUARES, sqIndex, sqName, uci, mFrom, mTo, mFlag } from '../public/js/chess.js';
-import { BOTS, GPT, STARS } from '../public/js/bots.js';
+import { BOTS, STARS } from '../public/js/bots.js';
 import { coachById } from '../public/js/coaches.js';
 import { OPENINGS } from '../public/js/openings.js';
 import { explain, pieceOn } from '../public/js/explain.js';
@@ -11,7 +11,6 @@ import { PUZZLES } from './puzzles.js';
 import { CHEATS, CHEAT_MENU, MOD_MENU, TAG_MENU } from './cheats.js';
 
 export const TIMES = { '3+2': [3, 2], '5+0': [5, 0], '10+0': [10, 0], none: null };
-const TRICKS = .3; // how often ChatGPT cheats, when the player allows it
 const OWNER = 'Drift', TOP = 2000; // both players at least this strong: a top game
 const LESSONS = new Set(OPENINGS.map(o => o.id));
 const TOUR_LEN = 45 * 60e3, GONE_MS = 60e3;
@@ -20,7 +19,7 @@ class Oops extends Error {}
 const need = (ok, msg) => { if (!ok) throw new Oops(msg); };
 const side = c => (c > 0 ? 'w' : 'b');
 
-export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now, mail = null, move = null, gpt = null, digest = x => x, checkPicture = () => { throw new Error('no'); } }) {
+export function createCore({ store, engines, hash, verify, token, tour = {}, botDelay = 700, cheatsInTours = true, now = Date.now, mail = null, move = null, digest = x => x, checkPicture = () => { throw new Error('no'); } }) {
   const conns = new Map();   // uid -> Set of connections
   const gone = new Map();    // uid -> time the last connection closed
   const games = new Map();   // id -> game
@@ -28,7 +27,6 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const queue = new Map();   // uid -> { time, since }
   const rooms = new Map();   // code -> { uid, fen, time, color }
   const rest = new Map();    // uid -> earliest time for the next tournament game
-  let gptDay = { d: '', n: 0 }; // games against ChatGPT today, for everybody together
   const lessons = new Map(); // uid -> lesson, for both people in it
   const asks = new Map();    // student uid -> { coach, at }
   const tables = new Map();  // code -> uid of the coach
@@ -49,11 +47,11 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
   const withClub = l => l.map(x => { const u = store.userByName(x.name); return { ...x, club: clubTag(u), tag: label(u) }; }); // for lists that only know names
 
   // ---------- games ----------
-  function newGame({ kind, w, b, fen = null, time = 'none', tid = null, plan = null, book = null, trick = false }) {
+  function newGame({ kind, w, b, fen = null, time = 'none', tid = null, plan = null, book = null }) {
     const T = TIMES[time], g = {
-      id: nextId++, kind, custom: !!fen, casual: !!fen || kind === 'coach' || !!plan || [w, b].some(p => p.bot?.id === 'gpt'), start: fen || START, pos: new Position(fen || START), time, tid,
+      id: nextId++, kind, custom: !!fen, casual: !!fen || kind === 'coach' || !!plan, start: fen || START, pos: new Position(fen || START), time, tid,
       p: { w, b }, clock: T ? { w: T[0] * 60e3, b: T[0] * 60e3 } : null, inc: T ? T[1] * 1000 : 0, at: now(),
-      moves: [], last: null, line: [], ucis: [], odd: false, plan, book, trick, seen: {}, hist: [], ver: 0, offer: null, over: null,
+      moves: [], last: null, line: [], ucis: [], odd: false, plan, book, seen: {}, hist: [], ver: 0, offer: null, over: null,
       x: { extra: 0, free: false, auto: false, noClock: false, shield: new Set(), frozen: {}, lost: [] },
     };
     for (const s of ['w', 'b']) {
@@ -139,11 +137,7 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     const avoid = g.pos.legal().map(uci).filter(m => !ok.includes(m));
     let mv = null;
     if (elo && inBook(g) && ok.includes(g.book[g.ucis.length])) mv = g.book[g.ucis.length];
-    else if (elo === '?') { // ChatGPT: really its own move, or no game at all
-      const history = g.moves.join(' ');
-      if (g.trick && g.moves.length > 3 && Math.random() < TRICKS) { try { if (trickMove(g, ver, await gpt.cheat({ fen, history }))) return; } catch (e) { console.error('chatgpt cheat:', e.message); } if (stopped || g.over || g.ver !== ver) return; }
-      try { mv = await gpt.move({ fen, history, moves: ok }); } catch (e) { console.error('chatgpt:', e.message); if (!stopped && !g.over && g.ver === ver) finish(g, null, 'ChatGPT does not answer right now'); return; }
-    } else try { mv = elo ? await engines.bot(fen, elo, avoid) : (await engines.analyse(fen, { lines: 1, ms: 400, avoid }))[0]?.uci; } catch (e) { console.error('engine:', e.message); }
+    else try { mv = elo ? await engines.bot(fen, elo, avoid) : (await engines.analyse(fen, { lines: 1, ms: 400, avoid }))[0]?.uci; } catch (e) { console.error('engine:', e.message); }
     if (!ok.includes(mv)) mv = ok[Math.random() * ok.length | 0];
     await new Promise(r => setTimeout(r, Math.max(0, botDelay * (0.7 + Math.random() * 0.8) - (Date.now() - t0))));
     if (stopped || g.over || g.ver !== ver || (!elo && !g.x.auto)) return;
@@ -212,19 +206,6 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     changed(g);
   }
 
-  // ChatGPT breaks the rules. Returns false if its idea cannot be put on the board.
-  function trickMove(g, ver, mv) {
-    if (stopped || g.over || g.ver !== ver) return true;
-    const p = g.pos, us = p.turn, drop = /^([QRBN])@([a-h][1-8])$/i.exec(mv), uid = g.p[side(-us)].uid;
-    if (drop) {
-      const t = sqIndex(drop[2].toLowerCase()), pc = { q: 5, r: 4, b: 3, n: 2 }[drop[1].toLowerCase()]; if (p.b[t]) return false;
-      settle(g); snapshot(g); p.b[t] = pc * us; g.odd = true; g.ucis.push(mv); g.moves.push(`${drop[1].toUpperCase()}@${sqName(t)}`); g.last = [sqName(t), sqName(t)]; p.half = 0; p.ep = -1; p.turn = -us; rebuild(g, us); moved(g, us);
-    } else {
-      const m = mv.toLowerCase(); if (!/^([a-h][1-8]){2}$/.test(m) || legal(g).some(o => uci(o).startsWith(m))) return false; // that would be no cheat
-      const f = sqIndex(m.slice(0, 2)), t = sqIndex(m.slice(2, 4)); if (f === t || p.b[f] * us <= 0 || Math.abs(p.b[f]) === 6 || p.b[t] * us > 0 || Math.abs(p.b[t]) === 6) return false; playFree(g, m);
-    }
-    push(uid, { t: 'trick', move: g.moves.at(-1), drop: !!drop }); return true;
-  }
   function playFree(g, mv) {
     const f = sqIndex(mv.slice(0, 2)), t = sqIndex(mv.slice(2, 4)), p = g.pos, us = p.turn;
     need(f !== t && p.b[f] * us > 0 && p.b[t] * us <= 0 && Math.abs(p.b[t]) !== 6, 'Pick your own piece and any square without a king.');
@@ -700,20 +681,15 @@ export function createCore({ store, engines, hash, verify, token, tour = {}, bot
     unban(u, { id }) { need(u.owner, 'Unknown request.'); store.setUser(+id, { banned: 0 }); return { banned: store.banned() }; },
 
     // `lesson`: a gambit to practise. The bot plays its moves for sure, and ELO is safe.
-    bot(u, { id, fen, color, time = 'none', lesson, trick }) {
-      free(u); const b = id === 'gpt' ? GPT : [...BOTS, ...STARS].find(x => x.id === id); need(b, 'Pick a bot.');
+    bot(u, { id, fen, color, time = 'none', lesson }) {
+      free(u); const b = [...BOTS, ...STARS].find(x => x.id === id); need(b, 'Pick a bot.');
       let plan = null, book = null; const white = color === 'w' || (color !== 'b' && Math.random() < 0.5);
       if (lesson !== undefined) {
-        const o = OPENINGS.find(x => x.id === lesson), p = !o && store.posts().find(x => x.id === lesson); need(o || p, 'Unknown lesson.'); need(b !== GPT && !fen, 'Pick a bot.');
+        const o = OPENINGS.find(x => x.id === lesson), p = !o && store.posts().find(x => x.id === lesson); need(o || p, 'Unknown lesson.'); need(!fen, 'Pick a bot.');
         plan = (o || p).name; book = o ? o.line.slice(0, o.key) : p.line.split(' ');
       } else if (!fen && b[white ? 'b' : 'w']) { const l = OPENINGS.filter(o => b[white ? 'b' : 'w'].includes(o.id)); if (l.length) { const o = l[Math.random() * l.length | 0]; book = o.line.slice(0, o.key); } }
-      if (b === GPT) {
-        need(gpt, 'ChatGPT is not connected on this site.'); need(!fen, 'ChatGPT only plays normal chess.'); const d = today(), n = u.gptday === d ? u.gptn : 0;
-        need(u.owner || n < gpt.perPlayer, `You played ChatGPT ${gpt.perPlayer} times today. Come back tomorrow!`); if (gptDay.d !== d) gptDay = { d, n: 0 }; need(gptDay.n < gpt.perDay, 'ChatGPT has played enough for today. Come back tomorrow!');
-        gptDay.n++; store.setUser(u.id, { gptday: d, gptn: n + 1 });
-      }
       const y = { uid: u.id }, B = botSide(b);
-      newGame({ kind: 'bot', w: white ? y : B, b: white ? B : y, fen: fenOf(fen), time: timeOf(time), plan, book, trick: b === GPT && !!trick }); return {};
+      newGame({ kind: 'bot', w: white ? y : B, b: white ? B : y, fen: fenOf(fen), time: timeOf(time), plan, book }); return {};
     },
     // A practice game with a coach, who plays at about your own level.
     coach(u, { id, color }) {
