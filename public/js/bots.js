@@ -43,3 +43,10 @@ export const BOTS = B.split('\n').map((l, i) => {
   const [name, say] = l.split('|');
   return { id: i + 1, elo: (i + 1) * 100, name, say, level: LEVELS[i / 5 | 0], set: (i < 30 ? SETS : TOP)[i % 5], piece: 'PNBRQKK'[i / 5 | 0] };
 });
+// Named after famous players, made by fans. They are not these people and not made
+// by them: Stockfish at about that strength, starting with openings they like.
+export const STARS = [
+  { id: 'gotham', elo: 2400, name: 'Evil GothamChess', w: ['vienna-game-vienna-gambit'], b: ['caro-kann-defense', 'caro-kann-defense-classical-variation'], say: 'A fan bot, not the real one. The evil twin: opens with Caro-Kann tricks and shows no mercy.', set: 'demonic', piece: 'N' },
+  { id: 'hikaru', elo: 2800, name: 'Hikaru Nakamura', w: ['kings-pawn-game-wayward-queen-attack', 'bongcloud-attack'], say: 'A fan bot, not the real one. Plays fast and sharp.', set: 'samurai', piece: 'Q' },
+  { id: 'magnus', elo: 2850, name: 'Magnus Carlsen', w: ['sicilian-defense-moscow-variation', 'italian-game-giuoco-piano'], say: 'A fan bot, not the real one. Turns nothing into a win.', set: 'gold', piece: 'K' },
+];

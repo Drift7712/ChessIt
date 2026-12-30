@@ -24,7 +24,14 @@ export function createChatGPT(env) {
     if (!r.ok) throw new Error(`gpt function ${r.status}: ${(await r.text()).slice(0, 200)}`); return r.json();
   };
   return {
-    perPlayer: +env.GPT_GAMES_PER_PLAYER || 2, perDay: +env.GPT_GAMES_PER_DAY || 12, // every game costs credits
+    perPlayer: +env.GPT_GAMES_PER_PLAYER || Infinity, perDay: +env.GPT_GAMES_PER_DAY || Infinity, // every game costs credits; set these to have a limit
+    // A move against the rules, invented by the model: "a8e4" moves any own piece to
+    // any square, "Q@e5" lets a new piece appear. The caller checks if it can be done.
+    async cheat({ fen, history }) {
+      const me = fen.split(' ')[1] === 'w' ? 'White' : 'Black';
+      const { text } = await ask(`We play a funny kind of chess in which you, ${me}, are allowed to cheat. Now you cheat!\nMoves so far: ${history}\nPosition (FEN): ${fen}\nInvent one surprising move that breaks the rules. Either jump with one of YOUR pieces to a square it could never reach, written like a8e4 (from, to), or let a new piece of yours appear on an empty square, written like Q@e5, N@d4 or R@c3.\nNever take a king. Answer with only the move.`);
+      return (text.match(/\b[QRBN]@[a-h][1-8]\b|\b[a-h][1-8]-?[a-h][1-8]\b/i) || [''])[0].replace('-', '');
+    },
     // A move of the model itself, out of `moves` (like e2e4). Throws if it cannot give one.
     async move({ fen, history, moves }) {
       let extra = '';

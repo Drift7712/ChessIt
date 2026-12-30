@@ -50,7 +50,8 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
   return {
     // While a new version starts, the old one may still be saving. So read an
     // account again from the database when somebody logs in.
-    async refresh({ name, token, email }) {
+    async refresh({ name, token, email, id: uid }) {
+      if (uid !== undefined) { if (Number.isSafeInteger(uid) && !dirty.has('user' + uid)) { const { rows: [r] } = await pool.query('SELECT id,name,data FROM users WHERE id=$1', [uid]); if (r) putUser(uid, r.name, r.data); } return; }
       const t = token && sha(token);
       const { rows } = t ? await pool.query('SELECT u.id,u.name,u.data,s.created FROM sessions s JOIN users u ON u.id=s.uid WHERE s.token=$1', [t]) : email ? await pool.query("SELECT id,name,data FROM users WHERE data->>'email'=$1", [email]) : await pool.query('SELECT id,name,data FROM users WHERE LOWER(name)=LOWER($1)', [name]);
       const r = rows[0]; if (!r) return;
@@ -88,6 +89,7 @@ export async function openPgStore(pool, { delay = 250 } = {}) {
     saveClub(c) { clubs.set(c.id, { ...c }); touch('club', c.id); },
     delClub(id) { for (const u of users.values()) if (u.club === id) edit(u.id).club = null; clubs.delete(id); touch('club', id); },
     members: id => [...users.values()].filter(u => u.club === id && !u.banned).map(pub),
+    tagged: () => [...users.values()].filter(u => u.label || u.cheater).map(pub),
     teachers: () => [...users.values()].filter(u => u.coach && !u.banned).map(pub),
     posts: () => [...users.values()].flatMap(u => (u.posts || []).map(p => ({ ...p, uid: u.id }))),
     savePost(uid, p) { const u = edit(uid), { uid: _, ...x } = p; u.posts = [...(u.posts || []).filter(o => o.id !== p.id), x]; },

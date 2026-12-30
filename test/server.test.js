@@ -391,6 +391,42 @@ test('ChatGPT plays its own moves', async () => {
   await assert.rejects(setup().user('Zed').then(z => z.call('bot', { id: 'gpt' })), /not connected/);
 });
 
+test('tags from Drift, with and without cheats', async () => {
+  const w = setup(), d = await w.user('Drift'), a = await w.user('Ann'), b = await w.user('Bob'), m = await w.user('Mia');
+  await w.match(d, b); const tag = (name, more) => d.call('cheat', { game: d.g().id, id: 'tagup', name, more });
+  for (const [t, why] of [['12345678901', /1 to 10/], ['a b', /1 to 10/], ['MOD', /taken/], ['fuck', /friendly/]]) await assert.rejects(tag('Ann', { tag: t }), why); await assert.rejects(tag('Nobody', { tag: 'x' }), /no player/);
+  await tag('ann', { tag: '★King<b>1', cheats: false }); assert.equal(a.me().tag, '★King<b>1'); assert.equal(a.me().cheats, undefined); await d.cheat('leave');
+  await w.match(a, b); assert.equal(b.g().players.w.tag, '★King<b>1'); assert.equal(a.g().x, undefined); await d.call('tagPlayer', { name: 'Ann', tag: 'VIP', cheats: true }); assert.ok(a.g().x); const menu = a.got.findLast(x => x.t === 'tagged').cheats.map(c => c.id); assert.ok(menu.includes('win')); for (const id of ['kick', 'ban', 'nopic', 'mod', 'tagup']) { assert.ok(!menu.includes(id)); await assert.rejects(a.cheat(id), /Unknown/); }
+  await assert.rejects(a.call('moderate', { game: a.g().id, act: 'ban' }), /Unknown/); await assert.rejects(a.call('tagPlayer', { name: 'Bob', tag: 'x' }), /Unknown/); await a.cheat('shield', 'e2'); await a.call('hideTag', { on: true }); assert.equal(b.g().players.w.tag, null);
+  await d.call('tagPlayer', { name: 'Ann', tag: 'VIP', cheats: false }); assert.equal(a.g().x, undefined); await assert.rejects(a.cheat('win'), /Unknown/); assert.equal((await d.call('profile')).tagged[0].name, 'Ann'); assert.equal((await b.call('profile')).tagged, undefined); await a.call('resign', { game: a.g().id });
+  await d.call('tagPlayer', { name: 'Ann', tag: '', cheats: false }); assert.equal((await d.call('profile')).tagged.length, 0); await d.call('tagPlayer', { name: 'Bob', tag: 'C', cheats: true }); await d.call('makeMod', { name: 'Mia' }); await w.match(b, m); assert.equal(b.g().x, undefined); assert.ok(m.g().x);
+});
+
+test('gambits against bots, famous bots and a cheating ChatGPT', async () => {
+  const w = setup(), a = await w.user('Ann'), wait = async (n, c = a) => { for (const t = Date.now(); Date.now() - t < 6000 && c.g().moves.length < n && !c.g().over;) await flush(); }, O = OPENINGS.find(o => o.id === 'caro-kann-defense-alien-gambit');
+  await a.call('bot', { id: 1, color: 'b', lesson: O.id }); for (let i = 0; i < O.key; i += 2) { await wait(i + 1); if (i + 1 < O.key) { assert.equal(a.g().plan.next, O.line[i + 1]); await a.move(O.line[i + 1]); } }
+  assert.equal(a.g().fen.split(' ')[0], (() => { const p = new Position(); for (const m of O.line.slice(0, O.key)) p.make(p.legal().find(x => uci(x) === m)); return p.fen().split(' ')[0]; })()); assert.equal(a.g().plan.done, true); await a.call('resign', { game: a.g().id }); assert.equal(a.me().elo, 500); assert.equal(a.me().losses, 0);
+  await a.call('bot', { id: 1, color: 'w', lesson: O.id }); await a.move('d2d4'); assert.equal(a.g().plan.on, false); await a.call('resign', { game: a.g().id }); await assert.rejects(a.call('bot', { id: 1, lesson: 'nope' }), /Unknown lesson/);
+  for (const id of ['gotham', 'hikaru', 'magnus']) { await a.call('bot', { id, color: 'w' }); assert.equal(a.g().players.b.bot, id); await a.move('e2e4'); await wait(2); if (id === 'gotham') assert.equal(a.g().moves[1], 'c6'); await a.call('resign', { game: a.g().id }); } assert.equal(a.me().losses, 3);
+  const ideas = ['e2e4', 'Q@e5', 'h8h4', 'e8e4', 'nonsense'], fake = { perPlayer: Infinity, perDay: Infinity, move: async ({ moves }) => moves[0], cheat: async () => ideas.shift() || 'd8d3' }, old = Math.random; const v = setup(undefined, null, fake), c = await v.user('Cas');
+  Math.random = () => .01; try { await c.call('bot', { id: 'gpt', color: 'w', trick: true }); for (let i = 0; i < 7 && !c.g().over; i++) { await c.move(c.g().legal[0]); await wait(2 * i + 2, c); } } finally { Math.random = old; }
+  const t = c.got.filter(x => x.t === 'trick'); assert.ok(t.length >= 2, 'tricks ' + t.length); assert.equal(t[0].move, 'Q@e5'); assert.equal(t[1].move, 'h8-h4'); if (!c.g().over) await c.call('resign', { game: c.g().id }); assert.equal(c.me().elo, 500);
+  const g = (await c.call('profile')).games[0], o = await c.call('oldGame', { at: g.at }); assert.equal(o.line.length, o.moves.length + 1); for (let i = 0; i < 5; i++) { await c.call('bot', { id: 'gpt', color: 'w' }); await c.call('resign', { game: c.g().id }); }
+});
+
+test('logging in needs the email too', async () => {
+  const sent = [], mail = { async on() { return true; }, async check(j) { return j.startsWith('ok:') ? j.slice(3) : null; }, async send(e) { sent.push(e); return ''; } }, w = setup(undefined, mail), d = { name: 'Ann', pass: 'password1' }, a = w.conn();
+  await a.call('register', { ...d, email: 'ann@example.com' }); await a.call('confirmEmail', { jwt: 'ok:ann@example.com' }); assert.equal(sent.length, 0);
+  const b = w.conn(), r = await b.call('login', d); assert.equal(r.me, undefined); assert.equal(r.token, undefined); assert.equal(r.verify.login, true); assert.equal(sent[0], 'ann@example.com'); assert.ok(!r.verify.email.includes('ann@')); await assert.rejects(b.call('bot', { id: 1 }), /log in/);
+  const thief = w.conn(), th = await thief.call('login', d); // somebody else who knows the password
+  assert.equal((await b.call('loginState', { lid: r.verify.lid })).waiting, true); await assert.rejects(b.call('loginState', { lid: r.verify.lid + 'x' }), /again/);
+  const phone = w.conn(); assert.equal((await phone.call('confirmEmail', { jwt: 'ok:ann@example.com' })).need, 'code'); await assert.rejects(phone.call('confirmEmail', { jwt: 'ok:ann@example.com', code: '0000' }), /not right/); await assert.rejects(phone.call('confirmEmail', { jwt: 'fake', code: r.verify.code }), /does not work/);
+  await phone.call('confirmEmail', { jwt: 'ok:ann@example.com', code: r.verify.code }); assert.ok(b.got.some(m => m.t === 'approved')); assert.ok(!thief.got.some(m => m.t === 'approved')); assert.equal((await thief.call('loginState', { lid: th.verify.lid })).waiting, true);
+  const s = await b.call('loginState', { lid: r.verify.lid }); assert.equal(s.me.name, 'Ann'); assert.ok(s.token && s.device); await assert.rejects(w.conn().call('loginState', { lid: r.verify.lid }), /again/); assert.equal((await w.conn().call('resume', { token: s.token })).me.name, 'Ann');
+  assert.equal((await w.conn().call('login', { ...d, devices: ['x', s.device] })).me.name, 'Ann'); w.t += 31 * 864e5; assert.ok((await w.conn().call('login', { ...d, devices: [s.device] })).verify);
+  const e = w.conn(), f = await e.call('login', d); await w.conn().call('confirmEmail', { jwt: 'ok:ann@example.com', lid: f.verify.lid }); assert.equal((await e.call('loginState', { lid: f.verify.lid })).me.name, 'Ann'); const late = await e.call('login', d); w.t += 31 * 60e3; await assert.rejects(e.call('loginState', { lid: late.verify.lid }), /again/); await assert.rejects(w.conn().call('login', { ...d, pass: 'wrong-pass' }), /Wrong/); assert.equal(sent.length, 5);
+});
+
 test('Drift: kick and ban', async () => {
   const w = setup(), d = await w.user('Drift'), b = await w.user('Bob');
   await w.match(d, b); await d.cheat('kick'); assert.ok(b.got.some(m => m.t === 'kicked'));
@@ -407,7 +443,7 @@ test('every cheat leaves a playable game', async () => {
   const w = setup(), d = await w.user('Drift'), log = console.error; let worked = new Set(), crash = 0;
   console.error = e => { crash++; log(e); };
   for (let round = 0; round < 12; round++) for (const c of CHEATS) {
-    if (['ban', 'auto', 'mod', 'unmod'].includes(c.id)) continue;
+    if (['ban', 'auto', 'mod', 'unmod', 'tagup'].includes(c.id)) continue;
     const b = w.conn(); await b.call('register', { name: `p${round}_${c.id}`, pass: 'password1' });
     await w.match(d, b, { color: round % 2 ? 'w' : 'b' });
     const mv = async () => { for (const x of [d, b]) { const g = x.g(); if (!g.over && g.legal.length) { await x.move(g.legal[Math.random() * g.legal.length | 0]); return; } } };
@@ -423,7 +459,7 @@ test('every cheat leaves a playable game', async () => {
     if (!d.g().over) await d.call('resign', { game: d.g().id });
   }
   console.error = log; assert.equal(crash, 0);
-  assert.deepEqual(CHEATS.map(c => c.id).filter(i => !worked.has(i) && !['ban', 'auto', 'mod', 'unmod'].includes(i)), []);
+  assert.deepEqual(CHEATS.map(c => c.id).filter(i => !worked.has(i) && !['ban', 'auto', 'mod', 'unmod', 'tagup'].includes(i)), []);
 });
 
 test('two tournaments a day, winner gets the cup', async () => {

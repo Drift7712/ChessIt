@@ -4,7 +4,18 @@ export function createMail(site) {
   if (!site) return null;
   const base = site.replace(/\/$/, '') + '/.netlify/identity';
   let state = null, until = 0;
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
   return {
+    // Sends a link to somebody who logs in. `known`: this address was confirmed on
+    // this site before. Returns '' or what went wrong, in words for the player.
+    async send(email, known) {
+      const pass = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16)).join('');
+      const ways = [() => post('/recover', { email }), () => post('/signup', { email, password: pass })]; if (!known) ways.reverse();
+      try {
+        for (const w of ways) { const r = await w(); if (r.ok) return ''; if (r.status === 429) return 'An email was just sent. Use that one, or try again in 15 minutes.'; }
+      } catch (e) { console.error('mail:', e.message); }
+      return 'The email could not be sent. Try again in a few minutes.';
+    },
     // Is Identity switched on in the Netlify dashboard? Asked again now and then.
     async on() {
       if (Date.now() < until) return state;

@@ -13,6 +13,7 @@ import { checkPicture } from './picture.js';
 
 const scrypt = promisify(crypto.scrypt);
 const hash = async p => { const s = crypto.randomBytes(16); return s.toString('hex') + ':' + (await scrypt(p, s, 32)).toString('hex'); };
+const withoutSend = m => m && { on: m.on, check: m.check }; // LOGIN_EMAILS=false: only new players confirm their email
 const DUMMY = await hash('nobody');
 // An unknown user costs the same time as a wrong password.
 const verify = async (p, h) => { const [s, k] = (h || DUMMY).split(':'); const ok = crypto.timingSafeEqual(await scrypt(p, Buffer.from(s, 'hex'), 32), Buffer.from(k, 'hex')); return ok && !!h; };
@@ -22,7 +23,7 @@ export async function createApp({ store, engines, env, root }) {
   const core = createCore({
     store, engines, hash, verify, token: () => crypto.randomBytes(32).toString('base64url'),
     tour: { tz: env.TOURNAMENT_TZ || 'Europe/Brussels', hours: (env.TOURNAMENT_HOURS || '14,19').split(',').map(Number) },
-    mail: createMail(env.SITE_URL), move: createMove(env.OLD_SITE), gpt: createChatGPT(env), checkPicture,
+    mail: env.LOGIN_EMAILS === 'false' ? withoutSend(createMail(env.SITE_URL)) : createMail(env.SITE_URL), digest: t => crypto.createHash('sha256').update(t).digest('hex'), move: createMove(env.OLD_SITE), gpt: createChatGPT(env), checkPicture,
     cheatsInTours: env.CHEATS_IN_TOURNAMENTS !== 'false',
   });
   if (!await core.seedOwner(env.DRIFT_PASSWORD, env.DRIFT_EMAIL)) console.warn('DRIFT_PASSWORD is not set, so there is no Drift account yet.');
@@ -83,7 +84,7 @@ export async function createApp({ store, engines, env, root }) {
       if (++n > 180) return ws.close(1008, 'slow down');
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
-      if (['login', 'register', 'setEmail', 'confirmEmail'].includes(m.t) && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
+      if (['login', 'register', 'setEmail', 'confirmEmail', 'resendLogin'].includes(m.t) && limited('auth' + ip, 12, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
       if ((m.t === 'join' || m.t === 'lessonJoin') && limited('join' + ip, 30, 60e3)) return c.send({ re: m.id, err: 'Too many tries. Wait a minute.' });
       core.handle(c, m);
     });

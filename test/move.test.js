@@ -8,7 +8,7 @@ import { createApp } from '../server/app.js';
 
 const engines = { bot: async () => 'e7e5', analyse: async () => [], close() {} };
 const identity = () => new Promise(r => { const s = http.createServer((q, a) => a.end(JSON.stringify({ autoconfirm: false, disable_signup: false }))); s.listen(0, () => r(s)); });
-async function site(env) { const store = openStore(':memory:'), app = await createApp({ store, engines, env: { DRIFT_PASSWORD: 'owner-pass-1', DRIFT_EMAIL: 'boss@example.com', ...env }, root: null }); await new Promise(r => app.server.listen(0, r)); return { store, app, url: `http://localhost:${app.server.address().port}` }; }
+async function site(env) { const store = openStore(':memory:'), app = await createApp({ store, engines, env: { DRIFT_PASSWORD: 'owner-pass-1', DRIFT_EMAIL: 'boss@example.com', LOGIN_EMAILS: 'false', ...env }, root: null }); await new Promise(r => app.server.listen(0, r)); return { store, app, url: `http://localhost:${app.server.address().port}` }; }
 const call = (url, ...list) => new Promise((ok, no) => { const w = new WebSocket(url.replace('http', 'ws') + '/ws'), out = []; const next = () => { if (out.length === list.length) { w.close(); ok(out.at(-1)); } else w.send(JSON.stringify({ id: 1, t: list[out.length][0], d: list[out.length][1] || {} })); }; w.on('open', next); w.on('message', m => { const r = JSON.parse(m); if (r.re) { out.push(r); next(); } }); w.on('error', no); });
 
 test('old accounts can move to a new site', async () => {

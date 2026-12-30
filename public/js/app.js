@@ -2,7 +2,7 @@ import { Net } from './net.js';
 import { Board, pieceName } from './board.js';
 import { BOARDS, boardById, boardVars, texture } from './boards.js';
 import { PIECES, pieceImage, isAnimated } from './pieces.js';
-import { BOTS, LEVELS, GPT } from './bots.js';
+import { BOTS, LEVELS, GPT, STARS } from './bots.js';
 import { START, checkFen, Position, uci } from './chess.js';
 import { COACHES, coachById } from './coaches.js';
 import { OPENINGS } from './openings.js';
@@ -11,6 +11,7 @@ import { Talk } from './talk.js';
 import { Voice } from './voice.js';
 import { Recorder, canRecord } from './recorder.js';
 import { PHRASES, TOPICS, DAYS, PARTS } from './phrases.js';
+import { verdict } from './verdict.js';
 import { KINDS, evaluate, rate, accuracy } from './review.js';
 
 const $ = (q, r = document) => r.querySelector(q);
@@ -73,8 +74,9 @@ async function sendPicture(file) {
   const r = await fetch(`${window.CHESSIT_SERVER || ''}/pic`, { method: 'POST', headers: { authorization: 'Bearer ' + mem.get('token') }, body }).catch(() => { throw new Error('No connection. Try again.'); });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.err || 'The picture could not be saved. Try again.');
 }
-const title = p => (p.hideTag ? '' : p.own || p.owner ? '<em class="ttl own">OWNER</em>' : p.mod ? '<em class="ttl">MOD</em>' : '') + (p.club ? `<em class="ttl clb">${esc(p.club)}</em>` : '');
-const botBy = id => (id === 'gpt' ? GPT : null) || coachById(id) || BOTS[id - 1];
+const title = p => (p.hideTag ? '' : p.own || p.owner ? '<em class="ttl own">OWNER</em>' : p.mod ? '<em class="ttl">MOD</em>' : '') + (p.tag && !p.hideTag ? `<em class="ttl lab">${esc(p.tag)}</em>` : '') + (p.club ? `<em class="ttl clb">${esc(p.club)}</em>` : '');
+const botId = v => (/^\d+$/.test(v) ? +v : v);
+const botBy = id => (id === 'gpt' ? GPT : null) || STARS.find(b => b.id === id) || coachById(id) || BOTS[id - 1];
 const portrait = b => `<span class="por"><img alt="" src='${pieceImage(b.set, b.piece, false)}'></span>`;
 const LOGO = '<span class="logo">Chess<em>It</em></span>';
 const CUP = `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${ICON.cups}</svg>`;
@@ -117,7 +119,7 @@ function authForm(mode = mem.get('known', false) ? 'login' : 'register') {
   lab(); onSeg(f, 'mode', v => { mode = v; lab(); });
   f.addEventListener('submit', async e => {
     e.preventDefault(); const btn = $('.go', f); btn.disabled = true; $('.err', f).textContent = '';
-    try { signedIn(await call(mode, { name: f.name.value.trim(), pass: f.pass.value, email: f.email.value.trim() }), mode === 'register'); } catch (x) { $('.err', f).textContent = x.message; } btn.disabled = false;
+    try { signedIn(await call(mode, { name: f.name.value.trim(), pass: f.pass.value, devices: mem.get('devs', []), email: f.email.value.trim() }), mode === 'register'); } catch (x) { $('.err', f).textContent = x.message; } btn.disabled = false;
   });
 }
 // Asks Netlify Identity to send the link. Its own password is random and thrown away.
@@ -129,8 +131,26 @@ async function sendLink(email) {
     await id.requestPasswordRecovery(email).catch(x => { throw new Error(x.status === 429 ? 'An email was just sent. Look in your inbox and spam, or try again in 15 minutes.' : 'The email could not be sent. Try again later.'); }); // known address: another kind of link, same proof
   }
 }
+// Logging in: the link in the email has to be opened, here or on another device.
+function loginScreen() {
+  const w = S.wait; clearInterval(timer);
+  view.innerHTML = `<div class="stack" style="max-width:440px;margin:4vh auto"><div class="hello"><img src="${window.CHESSIT_ICON || 'icons/icon-512.png'}" alt="" width="92" height="92"><h1>${LOGO}</h1></div><section class="panel"><h2>Is it really you, ${esc(w.name)}?</h2><p>We sent a link to <b>${esc(w.email)}</b>. Open it to log in. This page goes on by itself.</p><p>Do you open it on another device? Then type this code there:</p><p class="code">${esc(w.code)}</p><p class="dim">The email comes from Netlify and asks about your password. Just click the link, you do not have to change anything. Nothing there? Look in your spam folder.</p><p class="err" role="alert">${esc(w.note || '')}</p><button class="btn full" id="l-r">Send the email again</button><button class="btn full" id="l-o">Back</button></section></div>`;
+  $('#l-o').onclick = () => { mem.set('login', null); signOut(); };
+  $('#l-r').onclick = async e => { e.target.disabled = true; try { const r = await call('resendLogin', { lid: w.lid }); $('.err').textContent = r.note || 'Sent! Look in your inbox.'; } catch (x) { $('.err').textContent = x.message; } setTimeout(() => { if (e.target.isConnected) e.target.disabled = false; }, 5000); };
+  timer = setInterval(askLogin, 5000);
+}
+async function askLogin() {
+  const w = mem.get('login'); if (!w) { if (mem.get('token') && !S.me) { S.wait = null; net.on({ t: 'up' }); return true; } return !!S.me; }
+  try {
+    const r = await call('loginState', { lid: w.lid }); if (r.waiting) { if (!S.wait) { S.me = null; S.wait = r.verify; clear(); S.tab = 'auth'; nav.hidden = true; loginScreen(); } return true; }
+    mem.set('login', null); mem.set('devs', [r.device, ...mem.get('devs', [])].slice(0, 6)); signedIn(r); return true;
+  } catch (e) {
+    await new Promise(ok => setTimeout(ok, 900)); if (S.me) return true; mem.set('login', null); if (mem.get('token')) { S.wait = null; net.on({ t: 'up' }); return true; } // another tab was faster
+    if (S.wait?.login) signOut(e.message); return false;
+  }
+}
 function verifyScreen(auto) {
-  const w = S.wait; nav.hidden = true;
+  const w = S.wait; nav.hidden = true; if (w.login) { loginScreen(); return; }
   view.innerHTML = `<div class="stack" style="max-width:440px;margin:4vh auto"><div class="hello"><img src="${window.CHESSIT_ICON || 'icons/icon-512.png'}" alt="" width="92" height="92"><h1>${LOGO}</h1></div><section class="panel">${w.email && !w.edit ? `<h2>Check your email</h2><p>Hi ${esc(w.name)}! Open the link we send to <b>${esc(w.email)}</b> and this page opens by itself.</p><p class="dim">The email comes from Netlify. No email? Look in your spam folder.</p><p class="err" role="alert"></p><button class="btn go full" id="v-s">Send the email</button><button class="btn full" id="v-e">Use another email</button>` : `<h2>Add your email</h2><p>Hi ${esc(w.name)}! You need a confirmed email to play. Other players never see it.</p><form class="stack" id="v-f"><label>Email<input id="v-m" type="email" autocomplete="email" maxlength="100" required></label><p class="dim">Younger than 13? Ask a parent and use their email.</p><p class="err" role="alert"></p><button class="btn go full">Send me the link</button></form>`}<button class="btn full" id="v-o">Log out</button></section></div>`;
   const send = async () => { const b = $('#v-s'); b.disabled = true; $('.err').textContent = ''; try { await sendLink(w.email); if (b.isConnected) b.textContent = 'Email sent'; } catch (e) { if (b.isConnected) { b.disabled = false; $('.err').textContent = e.message; } } };
   $('#v-o').onclick = () => signOut();
@@ -144,11 +164,17 @@ async function openLink() {
   try {
     const id = await import('./identity.js'); await id.handleAuthCallback();
     const jwt = decodeURIComponent(document.cookie.match(/(?:^|; )nf_jwt=([^;]*)/)?.[1] || '');
-    const r = await call('confirmEmail', { jwt }); quiet(id.logout()); mem.set('known', true);
-    toast(`Email confirmed, ${r.name}!`);
+    let r = await call('confirmEmail', { jwt, lid: mem.get('login')?.lid });
+    while (r.need === 'code') { // opened on another device than the one that logs in
+      const code = await new Promise(ok => ask(`<form class="stack" id="cf"><h2>Hi ${esc(r.name)}!</h2><p>Somebody logs in to your account. Is it you? Type the code from the screen where you log in.</p><input id="cf-c" inputmode="numeric" maxlength="4" class="code" aria-label="Code" autocomplete="off" required><p class="dim">Not you? Then close this and change your password.</p><div class="row"><button class="btn go grow">It is me</button><button type="button" class="btn grow" data-x>Close</button></div></form>`, d => { $('#cf').onsubmit = e => { e.preventDefault(); ok($('#cf-c').value); d.close(); }; d.addEventListener('close', () => ok(null), { once: true }); }));
+      if (!code) { r = { stopped: true }; break; } try { r = await call('confirmEmail', { jwt, code }); } catch (e) { if (!/code/.test(e.message)) throw e; toast(e.message); }
+    }
+    quiet(id.logout()); if (r.stopped) return; mem.set('known', true);
+    toast(r.login ? `Thank you, ${r.name}! Your login goes on.` : `Email confirmed, ${r.name}!`);
   } catch (e) { history.replaceState(null, '', location.pathname); toast(/ChessIt|link/.test(e.message) ? e.message : 'This link does not work any more. Ask for a new email.'); }
 }
 function signedIn(r, fresh) {
+  if (r.verify?.login) { S.me = null; S.wait = r.verify; mem.set('login', { lid: r.verify.lid }); mem.set('known', true); clear(); S.tab = 'auth'; nav.hidden = true; loginScreen(); return; }
   if (r.verify) { S.me = null; S.wait = r.verify; mem.set('token', r.token); mem.set('known', true); clear(); S.tab = 'auth'; verifyScreen(fresh); return; }
   S.wait = null; S.me = r.me; S.cheats = r.cheats || null; mem.set('token', r.token); mem.set('known', true); go('play'); if (r.moved) toast('Welcome back! Your old account is copied.'); }
 function signOut(msg) { mem.set('token', null); T?.talk?.close(); T?.voice?.close(); T = null; Object.assign(S, { me: null, wait: null, pre: null, cheats: null, game: null, queue: null, room: null }); if (dlg.open) dlg.close(); go('auth'); if (msg) toast(msg); }
@@ -175,13 +201,14 @@ function play() {
 function drawBots() {
   const p = $('#bt'); if (!p) return;
   const o = S.botOpt ||= { time: 'none', color: 'w' };
-  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<button class="btn go full" id="ok">Play</button><button class="bot gpt" data-b="gpt" aria-pressed="${S.bot === 'gpt'}">${portrait(GPT)}<span><b>ChatGPT</b><small>Play the real AI</small></span></button>${botGrid(S.bot)}`;
+  p.innerHTML = `<div id="b1" class="chosen"></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, o.time)}${seg('bc', SIDES, o.color)}<div id="b2"></div><button class="btn go full" id="ok">Play</button><button class="bot gpt" data-b="gpt" aria-pressed="${S.bot === 'gpt'}">${portrait(GPT)}<span><b>ChatGPT</b><small>Play the real AI</small></span></button>${botGrid(S.bot)}`;
   const card = () => { const b = botBy(S.bot); $('#b1').innerHTML = `${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div>`; };
+  const more = () => { $('#b2').innerHTML = S.bot === 'gpt' ? `${seg('gt', { 0: 'Plays by the rules', 1: 'May cheat' }, o.trick ? '1' : '0')}` : ''; if (S.bot === 'gpt') onSeg($('#b2'), 'gt', v => { o.trick = v === '1'; }); }; more();
   card(); onSeg(p, 'bt', v => { o.time = v; }); onSeg(p, 'bc', v => { o.color = v; });
-  p.onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = x.dataset.b === 'gpt' ? 'gpt' : +x.dataset.b; p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  p.onclick = e => { const x = e.target.closest('.bot'); if (!x) return; S.bot = botId(x.dataset.b); more(); p.querySelectorAll('.bot').forEach(y => y.setAttribute('aria-pressed', y === x)); card(); if (innerWidth < 900) $('#b1').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   $('#ok').onclick = () => { const d = { id: S.bot, ...o }; quiet(act('bot', d).then(() => { S.last = d; S.queue = S.room = null; })); };
 }
-const botGrid = cur => `<div class="bots">${LEVELS.map(l => `<h3>${l}</h3><div class="five">${BOTS.filter(b => b.level === l).map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span class="num">${b.elo}</span></button>`).join('')}</div>`).join('')}</div>`;
+const botGrid = cur => `<div class="bots"><h3>Famous names (fan bots)</h3><div class="five three">${STARS.map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span>${esc(b.name)}<br><b class="num">${b.elo}</b></span></button>`).join('')}</div>${LEVELS.map(l => `<h3>${l}</h3><div class="five">${BOTS.filter(b => b.level === l).map(b => `<button class="bot" data-b="${b.id}" aria-pressed="${b.id === cur}" aria-label="${esc(b.name)}, ${b.elo} ELO">${portrait(b)}<span class="num">${b.elo}</span></button>`).join('')}</div>`).join('')}</div>`;
 function drawOnline() {
   const p = $('#on'); if (!p) return;
   p.innerHTML = S.queue ? `<h2>Looking for a player…</h2><p>${TIMES[S.queue]} game. The longer you wait, the wider we search. You can look around the app in the meantime.</p><button class="btn full" id="stop">Stop searching</button>`
@@ -209,11 +236,12 @@ function hostDialog(fen) {
     $('#ok').onclick = () => quiet(act('host', { fen, time, color }).then(r => { S.room = r.code; S.queue = null; S.how = 'friend'; d.close(); go('play'); }));
   });
 }
-function botDialog(b, fen, color = 'w') {
+function botDialog(b, fen, color = 'w', lesson = null) {
   let time = 'none';
-  ask(`<div class="stack"><div class="chosen">${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, time)}${seg('bc', SIDES, color)}<button class="btn go full" id="ok">Play</button></div>`, d => {
+  ask(`<div class="stack"><div class="chosen">${portrait(b)}<div><h2>${esc(b.name)}</h2><b class="elo num">${b.elo} ELO</b><p class="dim">${esc(b.say)}</p></div></div>${seg('bt', { none: 'No clock', '5+0': '5 min', '10+0': '10 min' }, time)}${lesson ? `<p>The bot plays the moves of the ${esc(short(lesson))} for sure. Your ELO is safe.</p>${seg('bc', { [other(lesson.side)]: 'The bot attacks with it', [lesson.side]: 'I play it' }, color)}` : seg('bc', SIDES, color)}<button class="btn go full" id="ok">Play</button>${lesson ? `<h2>Another bot?</h2>${botGrid(b.id)}` : ''}</div>`, d => {
+    if (lesson) $('.bots', d).onclick = e => { const x = e.target.closest('.bot'); if (x) { d.close(); botDialog(botBy(botId(x.dataset.b)), fen, color, lesson); } };
     onSeg(d, 'bt', v => { time = v; }); onSeg(d, 'bc', v => { color = v; });
-    $('#ok').onclick = () => { const o = { id: b.id, fen, time, color }; quiet(act('bot', o).then(() => { S.last = o; S.queue = S.room = null; d.close(); })); };
+    $('#ok').onclick = () => { const o = { id: b.id, fen, time, color, ...(lesson ? { lesson: lesson.id, fen: undefined } : {}) }; quiet(act('bot', o).then(() => { S.last = o; S.queue = S.room = null; d.close(); })); };
   });
 }
 
@@ -248,7 +276,7 @@ async function rateAll() { // after the game: every move of both players
   for (let i = 1; i < v.line.length; i++) { await rateMove(v, i); if (V !== v) return; if (v.failed) break; v.at = i; redraw(); }
   v.done = 'ready'; redraw();
 }
-function drawReview(names, you, over, at = V?.i ?? (V ? V.line.length - 1 : 0)) { // names = { w, b }
+function drawReview(names, you, over, result, at = V?.i ?? (V ? V.line.length - 1 : 0)) { // names = { w, b }
   const el = $('#rv'); if (!el) return; const r = S.signs && V?.rate?.[at], moves = over ? V.moves : null; let h = '';
   if (r && V.moves?.[at - 1]) {
     const mv = V.line[at - 1] && r.best && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(r.kind) && over ? ` Best was ${sanOf(V.line[at - 1].fen, r.best)}.` : '';
@@ -260,6 +288,8 @@ function drawReview(names, you, over, at = V?.i ?? (V ? V.line.length - 1 : 0)) 
     else {
       const first = V.line[0].fen.split(' ')[1], of = c => V.rate.filter((x, i) => x && i && (i % 2 === 1) === (c === first)), pc = c => { const a = accuracy(of(c).filter(x => x.kind !== 'book').map(x => x.loss)); return a === null ? '–' : Math.round(a) + '%'; };
       const n = (c, k) => of(c).filter(x => x.kind === k).length, A = you || 'w', B = other(A);
+      const list = c => V.rate.map((x, i) => (x && i ? { ...x, i, san: V.moves[i - 1], best: x.best && V.line[i - 1] ? sanOf(V.line[i - 1].fen, x.best) : null } : null)).filter(x => x && (x.i % 2 === 1) === (c === first));
+      if (you && result) h += `<div class="says">${portrait(COACHES[(V.line.length + V.moves.length) % COACHES.length])}<p>${verdict(list(A), list(B), result).map(esc).join(' ')}</p></div>`;
       h += `<div class="acc"><b></b><b>${esc(names[A])}</b><b>${esc(names[B])}</b><span>Accuracy</span><b class="big">${pc(A)}</b><b class="big">${pc(B)}</b>${Object.entries(KINDS).filter(([k]) => n(A, k) + n(B, k)).map(([k, x]) => `<span><em class="sg" style="background:${x[2]}">${x[0]}</em>${x[1]}</span><i>${n(A, k)}</i><i>${n(B, k)}</i>`).join('')}</div>`;
     }
   }
@@ -316,10 +346,10 @@ function drawGame() {
   if (old) G.board.set({ fen: old.fen, flip: g.you === 'b', side: null, last: old.last, check: checkAt(old.fen), badge: badge(V.i) });
   // During a game the sign of your own last move stays until you move again.
   const n = g.moves.length, own = g.over || g.turn !== g.you ? n : n - 1, hit = own < n && V?.line[own]?.last?.[1] === g.last?.[1];
-  if (!old) G.board.set({ badge: hit ? null : badge(own), fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, pre: !mine && !g.over && !G.pick, premove: S.pre?.sq, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows, marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
+  if (!old) G.board.set({ badge: hit ? null : badge(own), fen: g.fen, flip: g.you === 'b', side: g.you, active: mine, pre: !mine && !g.over && !G.pick, premove: S.pre?.sq, legal: g.legal, last: g.last, check: g.check, free: mine && x.free, shield: x.shield, frozen: x.frozen, arrows: G.arrows || (g.plan?.next ? [g.plan.next] : null), marks: G.marks, pick: !!G.pick, picked: G.pick?.got });
   drawMoves(g.moves, `${g.custom ? 'Custom board. This game does not change ELO.' : g.casual ? 'Practice game. It does not change ELO.' : 'White moves first.'}${matchMedia('(pointer: coarse)').matches ? '' : ' Hold the right mouse button and drag to draw an arrow.'}`);
   if (old && !g.over) $('#st').insertAdjacentHTML('beforeend', `<button class="btn sky full" data-st="last" style="margin-top:8px">${mine ? 'It is your move! Back to the game' : 'Back to the game'}</button>`);
-  drawEnd(); drawCoach(); drawReview({ w: g.players.w.name, b: g.players.b.name }, g.you, !!g.over, V?.i ?? own); clocks();
+  drawEnd(); drawCoach(); drawReview({ w: g.players.w.name, b: g.players.b.name }, g.you, !!g.over, g.over?.result, V?.i ?? own); clocks();
   $('#ac').innerHTML = g.over ? '' : `<button class="btn sm grow" id="rs">Resign</button>${g.players[o].bot ? '' : `<button class="btn sm grow ${g.offer === o ? 'sky' : ''}" id="dw" ${g.offer === g.you ? 'disabled' : ''}>${g.offer === o ? 'Accept draw' : g.offer ? 'Draw offered' : 'Offer draw'}</button>`}${g.tid ? '<button class="btn sm grow" id="lt2">Leave tournament</button>' : ''}`;
   if (!g.over && matchMedia('(pointer: coarse)').matches) { // phones have no right mouse button
     $('#ac').insertAdjacentHTML('beforeend', `<button class="btn sm grow" id="pen" aria-pressed="${!!G.board.pen}">${G.board.pen ? 'Now drag over the board' : 'Draw an arrow'}</button>`);
@@ -331,6 +361,9 @@ function drawGame() {
 }
 function drawCoach() {
   const g = S.game, el = $('#cs'); if (!el) return;
+  if (g.plan && !g.over) { // practising a gambit
+    const n = g.plan.next; el.innerHTML = `<section class="panel"><b>${esc(g.plan.name)}</b><p role="status">${g.plan.done ? 'The gambit is on the board. Now play on!' : !g.plan.on ? 'You left the gambit, so the bot plays on by itself.' : n ? `Your move in this gambit: <b>${esc(sanOf(g.fen, n))}</b>` : 'The bot plays its move…'}</p></section>`; return;
+  }
   if (g.kind !== 'coach') { el.innerHTML = ''; return; }
   const c = coachById(g.players[other(g.you)].bot), mine = g.turn === g.you && !g.over;
   el.innerHTML = `<section class="panel"><div class="says">${portrait(c)}<p role="status">${esc(S.say || c.say)}</p></div>${g.over ? '' : `<div class="row"><button class="btn sm grow" id="hn" ${mine ? '' : 'disabled'}>Give me a hint</button><button class="btn sm grow" id="tk" ${g.moves.length > (g.you === 'w' ? 0 : 1) ? '' : 'disabled'}>Take move back</button></div>`}</section>`;
@@ -402,6 +435,11 @@ function saveVideo(blob, name) {
 }
 addEventListener('beforeunload', e => { if (R?.state) e.preventDefault(); }); // a reload would lose the video
 // ---------- the cheat menu (the list comes from the server, only for the owner and moderators) ----------
+const tagForm = () => `<form class="stack" id="tf"><h2>Tag someone</h2><label>Name of the player<input id="tf-n" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>Tag, up to 10 signs<input id="tf-t" maxlength="10" placeholder="★KING★" autocomplete="off"></label><p class="dim">Leave the tag empty to take it away.</p>${seg('tc', { 0: 'Without cheats', 1: 'With cheats' }, '0')}<p class="err" role="alert"></p><div class="row"><button class="btn go grow">Give the tag</button><button type="button" class="btn grow" data-x>Cancel</button></div></form>`;
+function wireTag(send, done) {
+  let cheats = false; onSeg($('#tf'), 'tc', v => { cheats = v === '1'; }); $('#tf-n').focus();
+  $('#tf').onsubmit = async e => { e.preventDefault(); try { const x = await send({ name: $('#tf-n').value, tag: $('#tf-t').value, cheats }); if (dlg.open) dlg.close(); toast(x.text); done?.(x); } catch (er) { if ($('#tf .err')) $('#tf .err').textContent = er.message; } };
+}
 // Moderators: three buttons, each needs a second tap.
 function drawMod(el) {
   el.innerHTML = `<section class="panel"><h2>${title({ mod: 1 })}Moderator</h2><div class="row">${[['nopic', 'Remove picture'], ['kick', 'Kick'], ['ban', 'Ban']].map(([k, n]) => `<button class="btn sm grow" data-md="${k}">${n}</button>`).join('')}</div><p class="dim">Only for players who misbehave. The game is called off and nobody gets points.</p></section>`;
@@ -436,6 +474,7 @@ function drawCheats() {
   $('.list', el).onclick = e => {
     const b = e.target.closest('.ch'); if (!b) return; const c = S.cheats.find(k => k.id === b.dataset.i);
     if (c.sure && !b.classList.contains('sure')) { b.classList.add('sure'); b.firstChild.data = 'Tap again to do it'; setTimeout(() => { if (b.isConnected) { b.classList.remove('sure'); b.firstChild.data = c.name; } }, 3000); return; }
+    if (c.form === 'tag') { ask(tagForm(), () => wireTag(d => call('cheat', { game: S.game.id, id: c.id, name: d.name, more: d }))); return; }
     if (c.ask) { // a cheat that needs a name
       ask(`<form class="stack" id="nf"><h2>${esc(c.ask)}</h2><input id="n-n" placeholder="Name of the player" aria-label="Name of the player" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" required><p class="err" role="alert"></p><div class="row"><button class="btn go grow">${esc(c.name)}</button><button type="button" class="btn grow" data-x>Cancel</button></div></form>`, () => {
         $('#n-n').focus(); $('#nf').onsubmit = async e => { e.preventDefault(); try { const r = await call('cheat', { game: S.game.id, id: c.id, name: $('#n-n').value }); dlg.close(); toast(r.text); } catch (x) { if ($('#nf .err')) $('#nf .err').textContent = x.message; } };
@@ -496,14 +535,14 @@ let O = null; // the old game
 async function openOld(at) { try { O = await act('oldGame', { at }); } catch { return; } O.flip = O.you === 'b'; V = { id: 'old' + at, line: O.line, i: null, moves: O.moves }; go('replay'); V.i = 0; redraw(); rateAll(); }
 function replay() {
   if (!O) { go('profile'); return; }
-  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, club: S.me.club, elo: O.elo, pic: S.me.pic }, bot = [GPT, ...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
+  const me = { name: S.me.name, mod: S.me.mod, own: S.me.owner, hideTag: S.me.hideTag, tag: S.me.tag, club: S.me.club, elo: O.elo, pic: S.me.pic }, bot = [GPT, ...STARS, ...BOTS, ...COACHES].find(b => b.name === O.opp), foe = { name: O.opp, elo: O.oppElo };
   view.innerHTML = `<div class="game"><div class="col"><div class="who" id="op"></div><div class="mid"><div id="bd"></div></div><div class="who" id="my"></div></div><div class="side"><section class="panel"><h2>${{ win: 'You won', loss: 'You lost', draw: 'Draw' }[O.result]}</h2><p class="dim">${new Date(O.at).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.ceil(O.moves.length / 2)} moves</p></section><div id="rv"></div><div id="st"></div><div class="mv" id="mv"></div><div class="row"><button class="btn grow" id="w-f">Turn the board</button><button class="btn grow" id="w-x">Back to profile</button></div></div></div>`;
   const b = mkBoard($('#bd')); b.el.style.touchAction = 'auto';
   const who = (el, p, c, port) => { $(el).innerHTML = `${port ? portrait(port) : face(p)}<div class="n"><b>${title(p)}${esc(p.name)} <span class="num">${p.elo} ELO</span></b><small>${taken({ fen: (past() || V.line.at(-1)).fen, custom: O.kind === 'custom' }, c)}</small></div>`; };
   redraw = () => {
     const x = past() || V.line.at(-1), mine = O.you, top = (O.flip ? 'w' : 'b');
     who(top === mine ? '#op' : '#my', me, mine); who(top === mine ? '#my' : '#op', foe, other(mine), bot);
-    drawReview({ [O.you]: S.me.name, [other(O.you)]: O.opp }, O.you, true);
+    drawReview({ [O.you]: S.me.name, [other(O.you)]: O.opp }, O.you, true, O.result);
     b.set({ badge: badge(V.i ?? V.line.length - 1), fen: x.fen, flip: O.flip, side: null, last: x.last, check: checkAt(x.fen) }); drawMoves(O.moves, '');
   };
   $('#w-f').onclick = () => { O.flip = !O.flip; redraw(); }; $('#w-x').onclick = () => go('profile');
@@ -815,8 +854,8 @@ function lesson(o) {
     $('#ls').textContent = say || (i === 0 ? `${o.idea} Press Next to see the moves.` : `${explain(fens[i - 1], o.line[i - 1])}${i === o.key ? ` That is the ${short(o)}! ${o.idea}` : i > o.key ? ' This is a good way to go on.' : ''}`);
     $('#mv').innerHTML = sans.map((m, k) => (mode === 'try' && k >= i ? '' : `${k % 2 ? '' : `<i class="num">${k / 2 + 1}.</i>`}<span class="${k === i - 1 ? 'now' : k >= o.key ? 'dim' : ''}" data-k="${k + 1}">${esc(m)}</span>`)).join('') || '<p class="dim">Your moves appear here.</p>';
     const last = !p.legal().length;
-    $('#lc').innerHTML = mode === 'watch' ? `<div class="steps"><button class="btn" data-g="0" aria-label="First move" ${i ? '' : 'disabled'}>«</button><button class="btn" data-g="${i - 1}" aria-label="Move back" ${i ? '' : 'disabled'}>‹</button><button class="btn sky" data-g="${i + 1}" ${i < end ? '' : 'disabled'}>Next ›</button></div><button class="btn go full" data-a="try">Practise it yourself</button>`
-      : `${i === end ? `<button class="btn go full" data-a="next">${o.by ? 'More by players' : 'Next lesson'}</button>${last ? '' : '<button class="btn full" data-a="bot">Play on against a bot</button>'}<button class="btn full" data-a="try">Practise again</button>` : '<button class="btn full" data-a="hint">Show me the move</button>'}<button class="btn full" data-a="watch">Watch it again</button>`;
+    $('#lc').innerHTML = mode === 'watch' ? `<div class="steps"><button class="btn" data-g="0" aria-label="First move" ${i ? '' : 'disabled'}>«</button><button class="btn" data-g="${i - 1}" aria-label="Move back" ${i ? '' : 'disabled'}>‹</button><button class="btn sky" data-g="${i + 1}" ${i < end ? '' : 'disabled'}>Next ›</button></div><button class="btn go full" data-a="try">Practise it yourself</button><button class="btn full" data-a="vs">Play it against a bot</button>`
+      : `${i === end ? `<button class="btn go full" data-a="next">${o.by ? 'More by players' : 'Next lesson'}</button><button class="btn full" data-a="vs">Play it against a bot</button><button class="btn full" data-a="try">Practise again</button>` : '<button class="btn full" data-a="hint">Show me the move</button>'}<button class="btn full" data-a="watch">Watch it again</button>`;
   };
   const reply = () => { clearTimeout(tm); if (mode === 'try' && i < end && !mine()) tm = setTimeout(() => { if (id !== seq || mode !== 'try') return; i++; beep(sans[i - 1].includes('x') ? 'take' : 'move'); if (i === end) finish(); show(); }, 550); };
   const finish = () => { say = `Well done! You know the ${short(o)} now.`; beep('win'); if (!o.by && !done.has(o.id)) { done.add(o.id); quiet(act('learned', { id: o.id })); } };
@@ -831,7 +870,7 @@ function lesson(o) {
     if (g || (k && mode === 'watch')) { const n = +(g ? g.dataset.g : k.dataset.k); if (n > i) beep('move'); i = n; say = ''; show(); }
     if (a === 'try' || a === 'watch') start(a);
     if (a === 'hint') { miss = 2; say = 'Follow the arrow.'; show(); }
-    if (a === 'bot') botDialog(BOTS.reduce((x, y) => (Math.abs(y.elo - S.me.elo) < Math.abs(x.elo - S.me.elo) ? y : x)), fens[end], o.side);
+    if (a === 'vs') botDialog(BOTS.reduce((x, y) => (Math.abs(y.elo - S.me.elo) < Math.abs(x.elo - S.me.elo) ? y : x)), undefined, other(o.side), o);
     if (a === 'next' && o.by) { clearTimeout(tm); go('posts'); return; }
     if (a === 'next') { const g2 = OPENINGS.filter(x => x.group === o.group), at = g2.indexOf(o); lesson([...g2.slice(at + 1), ...g2.slice(0, at)].find(x => !done.has(x.id)) || g2[(at + 1) % g2.length]); }
   });
@@ -887,7 +926,7 @@ function editor() {
   onSeg(view, 'et', v => { turn = v; draw(); });
   $('#e-st').onclick = () => { load(START); segTurn(); draw(); }; $('#e-cl').onclick = () => { map = { e1: 'K', e8: 'k' }; draw(); };
   if (ONLINE) $('#e-pv').onclick = () => hostDialog(S.draft);
-  $('#e-bot').onclick = () => ask(`<div class="stack"><h2>Pick a bot</h2>${botGrid(0)}</div>`, d => { $('.bots', d).onclick = e => { const x = e.target.closest('.bot'); if (x) { d.close(); botDialog(BOTS[x.dataset.b - 1], S.draft); } }; });
+  $('#e-bot').onclick = () => ask(`<div class="stack"><h2>Pick a bot</h2>${botGrid(0)}</div>`, d => { $('.bots', d).onclick = e => { const x = e.target.closest('.bot'); if (x) { d.close(); botDialog(botBy(botId(x.dataset.b)), S.draft); } }; });
   $('#e-f').onsubmit = e => { e.preventDefault(); quiet(act('saveBoard', { name: $('#e-name').value, fen: S.draft }).then(r => { boards = r.boards; $('#e-name').value = ''; list(); toast('Board saved'); })); };
   setTool('P'); draw(); quiet(call('boards').then(r => { if (id === seq) { boards = r.boards; list(); } }));
 }
@@ -910,7 +949,7 @@ async function profile() {
   const id = seq, m = S.me;
   view.innerHTML = `<div class="pf"><span id="pf">${face(m)}</span><div><h1>${title(m)}${esc(m.name)}</h1>${window.CHESSIT_NET ? '' : `<div class="row" style="margin-top:10px"><label class="btn sm" style="color:var(--ink)">${m.pic ? 'Change picture' : 'Add a photo, PNG or GIF'}<input type="file" id="pf-f" accept="image/*"></label>${m.pic ? '<button class="btn sm" id="pf-x">Remove</button>' : ''}</div>`}</div></div><div class="two"><section class="panel hot"><div class="row" style="gap:14px 26px"><div><b class="num" style="font-size:50px;line-height:1.05">${m.elo}</b><p>ELO, best ever ${m.peak}</p></div><div><b class="num" style="font-size:50px;line-height:1.05">${m.streak}</b><p>wins in a row, best ${m.best}</p></div></div></section>
   <section class="panel"><div class="row" style="flex-wrap:nowrap">${CUP}<h2>${m.cups} tournament ${m.cups === 1 ? 'cup' : 'cups'}</h2></div><div class="row" style="gap:8px 26px"><div class="stat"><b class="num">${m.wins}</b><span>wins</span></div><div class="stat"><b class="num">${m.draws}</b><span>draws</span></div><div class="stat"><b class="num">${m.losses}</b><span>losses</span></div><div class="stat"><b class="num" id="p-l">–</b><span>of ${OPENINGS.length} lessons learned</span></div></div></section></div><div class="two" style="margin-top:22px"><div class="stack" id="p1"></div><div class="stack" id="p2"></div></div>`;
-  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.owner || m.mod ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${m.inClub ? seg('clb', { 0: 'Show club tag', 1: 'Hide club tag' }, m.hideClub ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
+  $('#p2').innerHTML = `<h2>Settings</h2>${seg('snd', { 1: 'Sound on', 0: 'Sound off' }, S.sound ? '1' : '0')}${seg('mot', { 1: 'Animations on', 0: 'Animations off' }, S.motion ? '1' : '0')}${m.cheats !== undefined ? seg('cht', { 1: 'Cheats on', 0: 'Cheats off' }, m.cheats === false ? '0' : '1') : ''}${m.owner || m.mod || m.hasTag ? seg('tag', { 0: 'Show tag', 1: 'Hide tag' }, m.hideTag ? '1' : '0') : ''}${m.inClub ? seg('clb', { 0: 'Show club tag', 1: 'Hide club tag' }, m.hideClub ? '1' : '0') : ''}${seg('sgn', { 1: 'Move ratings on', 0: 'Move ratings off' }, S.signs ? '1' : '0')}${seg('pcs', { 1: 'Show pictures', 0: 'Hide pictures' }, S.pics ? '1' : '0')}<button class="btn full" id="lo">Log out</button>${m.owner ? '<div id="tags"></div><div id="mods"></div><div id="bans"></div>' : '<button class="btn full" id="da">Delete my account</button>'}<p class="dim" style="font-size:14px">Classic pieces by Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0. Strong bots use Stockfish, GPL-3.0. Puzzles and opening names from Lichess, CC0.</p>`;
   onSeg(view, 'snd', v => { S.sound = v === '1'; mem.set('sound', S.sound); beep('move'); }); onSeg(view, 'mot', v => { S.motion = v === '1'; mem.set('motion', S.motion); });
   if (m.email) $('#p2').insertAdjacentHTML('beforeend', `<p class="dim" style="font-size:14px">Your email: ${esc(m.email)}. Only you see this.</p>`);
   if ($('#pf-f')) $('#pf-f').onchange = async e => {
@@ -918,8 +957,8 @@ async function profile() {
     try { await sendPicture(f); toast('Everybody you play can see it now'); } catch (x) { toast(x.message); if ($('#pf-f')) { $('#pf-f').disabled = false; $('#pf-f').value = ''; } }
   };
   if ($('#pf-x')) $('#pf-x').onclick = () => quiet(act('delPic'));
-  if (m.owner || m.mod) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
-  if (m.owner || m.mod) onSeg(view, 'tag', v => quiet(act('hideTag', { on: v === '1' }).then(() => toast(v === '1' ? `Nobody sees your ${m.owner ? 'OWNER' : 'MOD'} tag now` : 'Everybody sees your tag again'))));
+  if (m.cheats !== undefined) onSeg(view, 'cht', v => act('cheats', { on: v === '1' }).then(() => toast(v === '1' ? 'Cheats are on' : 'Cheats are off. You play fair now.'), () => go('profile')));
+  if (m.owner || m.mod || m.hasTag) onSeg(view, 'tag', v => quiet(act('hideTag', { on: v === '1' }).then(() => toast(v === '1' ? 'Nobody sees your tag now' : 'Everybody sees your tag again'))));
   if (m.inClub) onSeg(view, 'clb', v => quiet(act('hideClub', { on: v === '1' }).then(() => toast(v === '1' ? 'Nobody sees your club tag now' : 'Everybody sees your club tag again'))));
   onSeg(view, 'sgn', v => { S.signs = v === '1'; mem.set('signs', S.signs); });
   onSeg(view, 'pcs', v => { S.pics = v === '1'; mem.set('pics', S.pics); go('profile'); });
@@ -935,14 +974,18 @@ async function profile() {
   if (r.banned) bans(r.banned);
   const mods = l => { const el = $('#mods'); el.innerHTML = `<h2 style="margin-bottom:10px">Moderators</h2>${l.length ? l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${title({ mod: 1 })}${esc(u.name)}</b><button class="btn sm" data-u="${u.id}">Remove</button></div>`).join('') : '<p class="dim">Nobody yet.</p>'}<form class="row" id="m-f"><input class="grow" id="m-n" style="flex:1 1 130px;width:auto" placeholder="Name of a player" aria-label="Name of the new moderator" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="btn sm">Make MOD</button></form>`; $('#m-f').onsubmit = e => { e.preventDefault(); quiet(act('makeMod', { name: $('#m-n').value }).then(x => { toast(x.text); mods(x.mods); })); }; el.onclick = e => { const b = e.target.closest('[data-u]'); if (b) quiet(act('unmod', { id: +b.dataset.u }).then(x => mods(x.mods))); }; };
   if (r.mods) mods(r.mods);
+  const tags = l => { const el = $('#tags'); el.innerHTML = `<h2 style="margin-bottom:10px">Tags</h2>${l.map(u => `<div class="row" style="margin-bottom:8px"><b class="grow">${title({ tag: u.tag })}${esc(u.name)}<br><span class="dim" style="font-weight:500;font-size:14px">${u.cheats ? 'with cheats' : 'without cheats'}</span></b><button class="btn sm" data-n="${esc(u.name)}">Remove</button></div>`).join('')}<button class="btn sm full" id="tg-n">Tag someone</button>`; $('#tg-n').onclick = () => ask(tagForm(), () => wireTag(d => call('tagPlayer', d), x => tags(x.tagged))); el.onclick = e => { const b = e.target.closest('[data-n]'); if (b) quiet(act('tagPlayer', { name: b.dataset.n, tag: '', cheats: false }).then(x => tags(x.tagged))); }; };
+  if (r.tagged) tags(r.tagged);
 }
 
 // ---------- messages from the server ----------
 net.on = m => {
   if (m.t === 'up' && link) { openLink().then(() => net.on(m)); return; }
   if (m.t === 'verified') { net.on({ t: 'up' }); return; }
+  if (m.t === 'approved') { askLogin(); return; }
   if (m.t === 'up') {
     $('#offline').hidden = true; const t = mem.get('token'), first = !S.me;
+    if (!t && mem.get('login')) { askLogin().then(ok => { if (!ok && !S.me && S.tab !== 'auth') go('auth'); }); return; }
     if (!t) { if (first && S.tab !== 'auth') go('auth'); return; }
     call('resume', { token: t }).then(r => { S.queue = S.room = null; if (r.verify) { signedIn(r); return; } if (S.wait) { S.wait = null; toast('Email confirmed. Welcome!'); } S.me = r.me; S.cheats = r.cheats || null; if (first) go('play'); else { if (S.tab === 'play') go('play'); if (S.game && !S.game.over) setTimeout(() => { if (S.game && !S.game.over && !S.game.fresh) { S.game = null; go('play'); } }, 1500); if (S.game) S.game.fresh = false; } }, e => { if (/log in/.test(e.message)) signOut(); });
   } else if (m.t === 'down') $('#offline').hidden = false;
@@ -965,6 +1008,8 @@ net.on = m => {
     if (S.tab === 'game') { if (m.over) $('#tip').innerHTML = ''; drawGame(); if (JSON.stringify(m.x) !== JSON.stringify(old.x) || m.over) drawCheats(); } else if (m.over) toast(`Your game is over: ${m.over.why}`);
   } else if (m.t === 'coach') { S.say = m.text; if (S.tab === 'game' && S.game?.id === m.game) { if (m.arrow) { G.arrows = [m.arrow]; drawGame(); } else drawCoach(); }
   } else if (['dm', 'ask', 'askGone', 'askEnd', 'lesson', 'lessonEnd', 'signal', 'voice'].includes(m.t)) { lessonNews(m);
+  } else if (m.t === 'trick') { beep('take'); toast(m.drop ? `ChatGPT cheats! A new piece appears: ${m.move}` : `ChatGPT cheats! It plays ${m.move}`);
+  } else if (m.t === 'tagged') { S.cheats = m.cheats || null; toast(m.tag ? `You got a tag: ${m.tag}${m.on ? '. You have cheats now!' : ''}` : m.on ? 'You have cheats now!' : 'Your tag is gone.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'mod') { S.cheats = m.cheats || null; toast(m.on ? 'You are a moderator now!' : 'You are not a moderator any more.'); setTimeout(() => { if (S.tab === 'game') drawCheats(); }, 50);
   } else if (m.t === 'kicked') toast('You were removed from this game.');
   else if (m.t === 'banned') signOut('This account is banned.');

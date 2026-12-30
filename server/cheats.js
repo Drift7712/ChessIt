@@ -110,6 +110,7 @@ export const CHEATS = [
   C('End game', 'draw', 'Force a draw', 'The game ends in a draw', c => c.end(0, 'the game has ended')),
   C('End game', 'leave', 'Vanish', 'Ends the game, nothing is counted', c => c.end(null, 'the game has ended')),
   C('Players', 'mod', 'Make moderator', 'Type any name: that player gets the MOD title and can kick and ban', c => c.mod(true), { ask: 'Who should be a moderator?' }),
+  C('Players', 'tagup', 'Tag someone', 'Give any player a tag of up to 10 signs, with or without cheats', c => c.tagUp(), { ask: 'Who gets a tag?', form: 'tag' }),
   C('Players', 'unmod', 'Remove moderator', 'Type the name of a moderator to take it away', c => c.mod(false), { ask: 'Who should not be a moderator any more?' }),
 
   C('End game', 'nopic', 'Remove their picture', 'Deletes a profile picture that is not okay', c => c.nopic(), { sure: true }),
@@ -118,4 +119,6 @@ export const CHEATS = [
 ];
 export const CHEAT_MENU = CHEATS.map(({ run, board: b, ...x }) => x);
 // Moderators get everything, but only the owner decides who is a moderator.
+// Somebody with cheats but without the MOD title gets no kick, ban or picture cheat.
+export const TAG_MENU = CHEAT_MENU.filter(c => c.group !== 'Players' && !['nopic', 'kick', 'ban'].includes(c.id));
 export const MOD_MENU = CHEAT_MENU.filter(c => c.group !== 'Players');

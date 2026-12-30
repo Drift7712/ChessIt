@@ -19,12 +19,12 @@ export function openStore(file) {
   CREATE TABLE IF NOT EXISTS tours(id TEXT PRIMARY KEY, done INTEGER DEFAULT 0, winner TEXT);
   CREATE TABLE IF NOT EXISTS tour_players(tid TEXT, uid INTEGER REFERENCES users(id) ON DELETE CASCADE, score INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, games INTEGER DEFAULT 0, PRIMARY KEY(tid, uid));`);
   // Columns added later; older files do not have them yet.
-  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'moved INTEGER DEFAULT 0'], ['users', 'teach TEXT'], ['users', 'stars TEXT'], ['users', 'taught TEXT'], ['users', 'chats TEXT'], ['users', 'gptday TEXT'], ['users', 'gptn INTEGER DEFAULT 0'], ['users', 'club TEXT'], ['users', 'hideclub INTEGER DEFAULT 0'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
+  for (const [t, c] of [['users', 'email TEXT'], ['users', 'verified INTEGER DEFAULT 0'], ['users', 'pic TEXT'], ['users', 'pday TEXT'], ['users', 'pstreak INTEGER DEFAULT 0'], ['users', 'nocheat INTEGER DEFAULT 0'], ['users', 'safe TEXT'], ['users', 'mod INTEGER DEFAULT 0'], ['users', 'bannedby TEXT'], ['users', 'coach TEXT'], ['users', 'hidetag INTEGER DEFAULT 0'], ['users', 'moved INTEGER DEFAULT 0'], ['users', 'teach TEXT'], ['users', 'stars TEXT'], ['users', 'taught TEXT'], ['users', 'chats TEXT'], ['users', 'gptday TEXT'], ['users', 'gptn INTEGER DEFAULT 0'], ['users', 'club TEXT'], ['users', 'hideclub INTEGER DEFAULT 0'], ['users', 'label TEXT'], ['users', 'cheater INTEGER DEFAULT 0'], ['users', 'logins TEXT'], ['users', 'devs TEXT'], ['users', 'here INTEGER DEFAULT 0'], ['users', 'tiny INTEGER DEFAULT 0'], ['games', 'line TEXT'], ['tour_players', 'out INTEGER DEFAULT 0']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name=?`).get(c.split(' ')[0])) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
   }
   const cache = {};
   const q = s => cache[s] ||= db.prepare(s);
-  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag', 'moved', 'teach', 'stars', 'taught', 'chats', 'gptday', 'gptn', 'club', 'hideclub'];
+  const COLS = ['pass', 'owner', 'banned', 'elo', 'peak', 'streak', 'best', 'wins', 'losses', 'draws', 'cups', 'board', 'pieces', 'email', 'verified', 'pic', 'pday', 'pstreak', 'nocheat', 'safe', 'tiny', 'mod', 'bannedby', 'coach', 'hidetag', 'moved', 'teach', 'stars', 'taught', 'chats', 'gptday', 'gptn', 'club', 'hideclub', 'label', 'cheater', 'logins', 'devs', 'here'];
   return {
     user: id => q('SELECT * FROM users WHERE id=?').get(id),
     userByName: n => q('SELECT * FROM users WHERE name=?').get(n),
@@ -55,6 +55,7 @@ export function openStore(file) {
     saveClub: c => q('INSERT INTO clubs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(c.id, JSON.stringify(c)),
     delClub(id) { q('UPDATE users SET club=NULL WHERE club=?').run(id); q('DELETE FROM clubs WHERE id=?').run(id); },
     members: id => q('SELECT * FROM users WHERE club=? AND banned=0').all(id),
+    tagged: () => q('SELECT * FROM users WHERE label IS NOT NULL OR cheater=1 ORDER BY name').all(),
     teachers: () => q('SELECT * FROM users WHERE coach IS NOT NULL AND banned=0').all(),
     posts: () => q('SELECT uid,data FROM posts').all().map(r => ({ ...JSON.parse(r.data), uid: r.uid })),
     savePost(uid, p) { q('INSERT INTO posts VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(p.id, uid, JSON.stringify(p)); },

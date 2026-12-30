@@ -60,6 +60,10 @@ On Netlify, players must confirm an email address before they can play. Netlify 
 
 Set `OLD_SITE` to the address of the old site. Players then log in with their old name and password, and their account is copied from there (`server/move.js`). Names of the old site cannot be taken by others while the old site is online.
 
+## Logging in
+
+With confirmed emails on, the password alone is not enough: Netlify Identity sends a link, and the login goes on when it is opened in the same browser, or on another device with the code from the login screen. A browser is remembered for 30 days. Netlify sends at most one such email every 15 minutes to an address. `LOGIN_EMAILS=false` switches this off.
+
 ## Closing online play
 
 To show "Coming soon" at online games, private matches and tournaments, change `window.CHESSIT_ONLINE` to `false` in `public/js/config.js`.
@@ -88,7 +92,7 @@ Anybody can offer to be a coach (Learn > Learn with a real player). Both see one
 
 ## ChatGPT
 
-Players can play OpenAI's real model (`server/chatgpt.js`). On Netlify it runs through the AI Gateway in `netlify/functions/gpt.mjs`, paid with the credits of the site; elsewhere set `OPENAI_API_KEY`. `OPENAI_MODEL`, `GPT_GAMES_PER_PLAYER` (2 a day) and `GPT_GAMES_PER_DAY` (12) are optional. These games do not change ELO. If the model does not answer, the game is called off; another engine never plays in its name.
+Players can play OpenAI's real model (`server/chatgpt.js`). On Netlify it runs through the AI Gateway in `netlify/functions/gpt.mjs`, paid with the credits of the site; elsewhere set `OPENAI_API_KEY`. `OPENAI_MODEL`, `GPT_GAMES_PER_PLAYER` and `GPT_GAMES_PER_DAY` are optional; without them there is no limit. A player can allow ChatGPT to cheat: then it sometimes invents a move against the rules. These games do not change ELO. If the model does not answer, the game is called off; another engine never plays in its name.
 
 ## Special pieces
 
